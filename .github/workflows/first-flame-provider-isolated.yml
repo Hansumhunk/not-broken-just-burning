@@ -1,0 +1,30 @@
+name: First Flame isolated provider qualification
+on:
+  push:
+    branches:
+      - qa/first-flame-provider-20261129
+    paths:
+      - '.github/workflows/first-flame-provider-isolated.yml'
+      - 'scripts/first-flame-provider-isolated.sh'
+      - 'scripts/first-flame-provider-isolated.mjs'
+      - 'tests/fixtures/first-flame-provider-local.sql'
+permissions:
+  contents: read
+jobs:
+  local-provider:
+    if: github.repository == 'Hansumhunk/not-broken-just-burning' && github.ref == 'refs/heads/qa/first-flame-provider-20261129' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+      - name: Isolated local Auth and protected reader residual cases
+        run: bash scripts/first-flame-provider-isolated.sh

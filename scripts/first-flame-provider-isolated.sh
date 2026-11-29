@@ -55,6 +55,11 @@ supabase migration new first_flame_fixture >/dev/null
 cp "$ROOT/tests/fixtures/first-flame-provider-local.sql" "$(find supabase/migrations -name '*_first_flame_fixture.sql' -print -quit)"
 mkdir -p supabase/functions/read-flamewalker-lesson
 cp "$ROOT/supabase/functions/read-flamewalker-lesson/index.ts" supabase/functions/read-flamewalker-lesson/
+# Existing atomic SQL is a schema prerequisite, not a repeat of its accepted tests.
+supabase migration new first_flame_atomic_prerequisite >/dev/null
+cp "$ROOT/launch-backend-staging/membership-atomic/atomic-reservation.sql" "$(find supabase/migrations -name '*_first_flame_atomic_prerequisite.sql' -print -quit)"
+npm install --prefix "$TMP/sdk" --no-save --ignore-scripts stripe@22.6.2 >"$TMP/sdk.log" 2>&1
+export NBJB_FIXTURE_STRIPE_MODULE="$TMP/sdk/node_modules/stripe"
 started=1
 if ! supabase start >"$TMP/start.log" 2>&1; then
   echo 'BLOCKED: local stack startup failed; no hosted retry'
@@ -66,4 +71,4 @@ source "$TMP/local.env"
 set +a
 case "${API_URL:-}" in http://127.0.0.1:*|http://localhost:*) ;; *) echo 'BLOCKED: nonloopback API'; exit 1;; esac
 # No external SMTP, provider key, production account, or hosted URL. All fixtures disappear at cleanup.
-node "$ROOT/scripts/first-flame-provider-isolated.mjs"
+node "$ROOT/scripts/first-flame-payment-isolated.mjs"

@@ -49,6 +49,7 @@ assert cfg['auth']['site_url'].startswith(('http://127.0.0.1:','http://localhost
 p.write_text(s)
 PY
 supabase gen signing-key --append --algorithm ES256 >"$TMP/signing.log" 2>&1
+mkdir -p supabase/migrations
 cp "$ROOT/supabase/migrations/"{20260918010500_phase_two_member_foundation.sql,20260921205000_tighten_entitlement_table_acl.sql,20261105200137_revoke_unsafe_member_table_privileges.sql} supabase/migrations/
 supabase migration new first_flame_fixture >/dev/null
 cp "$ROOT/tests/fixtures/first-flame-provider-local.sql" "$(find supabase/migrations -name '*_first_flame_fixture.sql' -print -quit)"

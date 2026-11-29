@@ -52,17 +52,19 @@ supabase gen signing-key --append --algorithm ES256 >"$TMP/signing.log" 2>&1
 mkdir -p supabase/migrations
 cp "$ROOT/supabase/migrations/"{20260918010500_phase_two_member_foundation.sql,20260921205000_tighten_entitlement_table_acl.sql,20261105200137_revoke_unsafe_member_table_privileges.sql} supabase/migrations/
 supabase migration new first_flame_fixture >/dev/null
-cp "$ROOT/tests/fixtures/first-flame-provider-local.sql" "$(find supabase/migrations -name '*_first_flame_fixture.sql' -print -quit)"
+fixture="$(find supabase/migrations -name '*_first_flame_fixture.sql' -print -quit)"
+test -n "$fixture"
+# Single timestamped migration: avoid duplicate CLI version when generated in one second.
+cat "$ROOT/tests/fixtures/first-flame-provider-local.sql" "$ROOT/launch-backend-staging/membership-atomic/atomic-reservation.sql" > "$fixture"
 mkdir -p supabase/functions/read-flamewalker-lesson
 cp "$ROOT/supabase/functions/read-flamewalker-lesson/index.ts" supabase/functions/read-flamewalker-lesson/
 # Existing atomic SQL is a schema prerequisite, not a repeat of its accepted tests.
-supabase migration new first_flame_atomic_prerequisite >/dev/null
-cp "$ROOT/launch-backend-staging/membership-atomic/atomic-reservation.sql" "$(find supabase/migrations -name '*_first_flame_atomic_prerequisite.sql' -print -quit)"
 npm install --prefix "$TMP/sdk" --no-save --ignore-scripts stripe@22.6.2 >"$TMP/sdk.log" 2>&1
 export NBJB_FIXTURE_STRIPE_MODULE="$TMP/sdk/node_modules/stripe"
 started=1
 if ! supabase start >"$TMP/start.log" 2>&1; then
   echo 'BLOCKED: local stack startup failed; no hosted retry'
+  grep -E 'SQLSTATE|duplicate key|migration version|ERROR:|failed to (start|apply)|unhealthy|port is already allocated' "$TMP/start.log" | grep -Eiv 'secret|password|token|authorization|api.key|jwt' | head -n 12 || true
   exit 1
 fi
 supabase status -o env >"$TMP/local.env" 2>/dev/null

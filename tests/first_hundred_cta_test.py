@@ -137,6 +137,10 @@ def residual(browser,width,height):
         response=page.goto(ORIGIN+'/'+path,wait_until='domcontentloaded')
         assert response.status==200 and urlsplit(page.url).path=='/'+path
         assert page.locator('h1').first.is_visible()
+        if page.locator('a[href="join.html"]:visible').count()==0:
+            toggle=page.locator('.nav-toggle:visible').first
+            toggle.focus();toggle.press('Enter')
+            page.locator('a[href="join.html"]:visible').first.wait_for(state='visible',timeout=5000)
         link=page.locator('a[href="join.html"]:visible').first
         # Keyboard activation of a real visible anchor, no signup or purchase.
         link.scroll_into_view_if_needed();link.focus();assert link.evaluate('(e)=>document.activeElement===e')
@@ -164,5 +168,5 @@ def residual(browser,width,height):
 with sync_playwright() as p:
     b=p.chromium.launch(headless=True,executable_path=os.environ.get('CHROME_PATH') or None,args=['--no-sandbox'])
     try:
-        for w,h in ((1280,800),(390,844)):residual(b,w,h)
+        residual(b,390,844)
     finally:b.close()

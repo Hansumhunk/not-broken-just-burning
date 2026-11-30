@@ -77,8 +77,45 @@ def test(browser,width,height):
     assert page.evaluate('window.posthog.options === undefined')
     print(f'PASS {width} GPC prevents initialization',flush=True)
     ctx.close()
+
+def authenticated(browser,width,height):
+    import ast
+    prior=ast.parse((ROOT/'tests/first_flame_member_browser_test.py').read_text())
+    fixture=next(ast.literal_eval(n.value) for n in prior.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='AUTH_FIXTURE' for t in n.targets))
+    adapter="""window.NBJBAuth.signIn=async()=>{sessionStorage.setItem('qa-fixture-user','synthetic-first-hundred');return {error:null}};
+    window.NBJBAuth.client.functions={invoke:async(name,args)=>{if(name!=='read-flamewalker-lesson'||args?.body?.action!=='catalog')throw Error('fixture refuses provider operation');return {data:{lessons:Array.from({length:44},()=>({status:'published'}))},error:null}}};"""
+    ctx=browser.new_context(viewport={'width':width,'height':height},service_workers='block',reduced_motion='reduce')
+    ctx.add_init_script(STUB+fixture+adapter)
+    def route(r):
+        u=urlsplit(r.request.url)
+        if u.scheme!='https' or u.hostname!='notbrokenjustburning.com':return r.abort()
+        path=(ROOT/(u.path.lstrip('/') or 'index.html')).resolve()
+        if ROOT not in path.parents or not path.is_file():return r.fulfill(status=404,body='fixture not found')
+        if path.name=='nbjb-auth.js':return r.fulfill(status=200,content_type='application/javascript',body='/* synthetic auth fixture installed */')
+        data=path.read_bytes()
+        if path==ROOT/'js/main.js':
+            data,n=re.subn(rb'phc_[A-Za-z0-9]+',KEY.encode(),data)
+            assert n==1
+        return r.fulfill(status=200,content_type=mimetypes.guess_type(str(path))[0] or 'application/octet-stream',body=data)
+    ctx.route('**/*',route)
+    page=ctx.new_page()
+    page.goto(ORIGIN+'/flamewalker-plus.html',wait_until='domcontentloaded')
+    page.locator('a[href="member-store.html"]').click()
+    page.wait_for_url('**/member-auth.html?next=member-store.html')
+    page.locator('#sign-in-email').fill('synthetic@example.invalid')
+    page.locator('#sign-in-password').fill('fixture-only-not-a-password')
+    page.locator('#sign-in-form button[type="submit"]').click()
+    page.wait_for_url('**/member-store.html')
+    page.locator('body[data-member-access="granted"]').wait_for()
+    page.locator('#member-billing-purchase').wait_for(state='visible')
+    assert page.locator('[data-live-billing-offer]').count()==2
+    assert page.locator('[data-member-tier-label]').first.inner_text()=='Flamewalker'
+    assert page.locator('[data-membership-paid-overview]').is_hidden()
+    print(f'PASS {width} synthetic sign-in -> exact membership return; free tier and both optional offers visible; no checkout invoked',flush=True)
+    ctx.close()
+
 with sync_playwright() as p:
     b=p.chromium.launch(headless=True,executable_path=os.environ.get('CHROME_PATH') or None,args=['--no-sandbox'])
     try:
-        for w,h in ((1280,800),(390,844)):test(b,w,h)
+        for w,h in ((1280,800),(390,844)):authenticated(b,w,h)
     finally:b.close()

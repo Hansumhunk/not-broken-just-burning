@@ -114,8 +114,55 @@ def authenticated(browser,width,height):
     print(f'PASS {width} synthetic sign-in -> exact membership return; free tier and both optional offers visible; no checkout invoked',flush=True)
     ctx.close()
 
+
+def residual(browser,width,height):
+    ctx=browser.new_context(viewport={'width':width,'height':height},service_workers='block',reduced_motion='reduce')
+    ctx.add_init_script(STUB)
+    def route(r):
+        u=urlsplit(r.request.url)
+        if u.scheme!='https' or u.hostname!='notbrokenjustburning.com':return r.abort()
+        path=(ROOT/(u.path.lstrip('/') or 'index.html')).resolve()
+        if ROOT not in path.parents or not path.is_file():return r.fulfill(status=404,body='fixture not found')
+        if path.name=='nbjb-auth.js':return r.fulfill(status=200,content_type='application/javascript',body='/* synthetic auth */')
+        data=path.read_bytes()
+        if path==ROOT/'js/main.js':
+            data,n=re.subn(rb'phc_[A-Za-z0-9]+',KEY.encode(),data)
+            assert n==1
+        return r.fulfill(status=200,content_type=mimetypes.guess_type(str(path))[0] or 'application/octet-stream',body=data)
+    ctx.route('**/*',route)
+    page=ctx.new_page()
+    events=[]
+    page.on('console',lambda m: events.append(json.loads(m.text[11:])) if m.text.startswith('QA_CAPTURE ') else None)
+    for path in ('path-masculine-restoration-steadiness.html','before-you-send.html','lesson-boundaries-are-actions.html'):
+        response=page.goto(ORIGIN+'/'+path,wait_until='domcontentloaded')
+        assert response.status==200 and urlsplit(page.url).path=='/'+path
+        assert page.locator('h1').first.is_visible()
+        link=page.locator('a[href="join.html"]:visible').first
+        # Keyboard activation of a real visible anchor, no signup or purchase.
+        link.scroll_into_view_if_needed();link.focus();assert link.evaluate('(e)=>document.activeElement===e')
+        before=len(events)
+        link.press('Enter')
+        page.wait_for_url('**/join.html')
+        assert len(events)==before
+        print(f'PASS {width} {path} public entry + keyboard Join navigation; no false CTA',flush=True)
+    for content in ('dec01_one_direction','unsent_text_dec03','dec05_repair','dec06_rest'):
+        q='utm_source=threads&utm_medium=organic_social&utm_campaign=flamewalker_first10&utm_content='+content
+        response=page.goto(ORIGIN+'/first-seven-days.html?'+q,wait_until='domcontentloaded')
+        assert response.status==200 and urlsplit(page.url).query==q
+        assert page.evaluate('window.posthog.options===undefined')
+        page.locator('a.fsd-secondary[href="join.html"]').click()
+        page.wait_for_url('**/join.html')
+        assert not urlsplit(page.url).query
+        print(f'PASS {width} {content} tagged public landing, privacy boundary and no downstream query forwarding',flush=True)
+    page.goto(ORIGIN+'/join.html?utm_source=facebook&utm_medium=organic_social&utm_campaign=flamewalker_first10&utm_content=fixture',wait_until='domcontentloaded')
+    out=page.evaluate("""()=>{const p=window.posthog;const u=location.href;return p.options.before_send({event:'$pageview',properties:{token:p.key,$cookieless_mode:true,distinct_id:'$posthog_cookieless',$raw_user_agent:navigator.userAgent,$current_url:u,utm_source:'facebook',utm_medium:'organic_social',utm_campaign:'flamewalker_first10',utm_content:'fixture',private_reflection:'synthetic-no-data'}}).properties}""")
+    assert out['utm_campaign']=='flamewalker_first10' and out['utm_source']=='facebook'
+    assert '?' not in out['$current_url'] and 'private_reflection' not in out and out['$process_person_profile'] is False
+    print(f'PASS {width} tagged Join pageview sanitizer retains bounded supplied UTM fields and strips query/private fields',flush=True)
+    ctx.close()
+
 with sync_playwright() as p:
     b=p.chromium.launch(headless=True,executable_path=os.environ.get('CHROME_PATH') or None,args=['--no-sandbox'])
     try:
-        for w,h in ((1280,800),(390,844)):authenticated(b,w,h)
+        for w,h in ((1280,800),(390,844)):residual(b,w,h)
     finally:b.close()

@@ -1,0 +1,84 @@
+"""Exact public pages, intercepted browser, synthetic capture stub; no external transport."""
+import os, json, re, mimetypes
+from pathlib import Path
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright
+ROOT=Path(__file__).resolve().parents[1]
+ORIGIN='https://notbrokenjustburning.com'
+KEY='phc_first_hundred_synthetic_only'
+STUB="""(() => {
+ Object.defineProperty(navigator,'globalPrivacyControl',{get:()=>false,configurable:true});
+ Object.defineProperty(navigator,'doNotTrack',{get:()=>'0',configurable:true});
+ window.posthog={__SV:1,init(key,options){this.key=key;this.options=options;},
+ capture(name,props){if(!this.options)return;const e=this.options.before_send({event:name,properties:{...props,token:this.key,$cookieless_mode:true,distinct_id:'$posthog_cookieless',$raw_user_agent:navigator.userAgent,$current_url:location.href}});
+ if(e)console.log('QA_CAPTURE '+JSON.stringify({event:e.event,placement:e.properties.placement,profile:e.properties.$process_person_profile,keys:Object.keys(props)}));}};
+ window.NBJBAuth={ready:Promise.resolve(),user:null,refresh:async()=>({user:null}),onChange(fn){fn({user:null});return ()=>{};}};
+})();"""
+def test(browser,width,height):
+    ctx=browser.new_context(viewport={'width':width,'height':height},service_workers='block',reduced_motion='reduce')
+    ctx.add_init_script(STUB)
+    events=[]
+    def route(r):
+        u=urlsplit(r.request.url)
+        if u.scheme!='https' or u.hostname!='notbrokenjustburning.com':return r.abort()
+        path=(ROOT/(u.path.lstrip('/') or 'index.html')).resolve()
+        if ROOT not in path.parents or not path.is_file():return r.fulfill(status=404,body='fixture not found')
+        if path.name=='nbjb-auth.js':return r.fulfill(status=200,content_type='application/javascript',body='/* synthetic auth fixture installed */')
+        data=path.read_bytes()
+        if path==ROOT/'js/main.js':
+            data,n=re.subn(rb'phc_[A-Za-z0-9]+',KEY.encode(),data)
+            assert n==1
+        return r.fulfill(status=200,content_type=mimetypes.guess_type(str(path))[0] or 'application/octet-stream',body=data)
+    ctx.route('**/*',route)
+    page=ctx.new_page()
+    page.on('console',lambda m: events.append(json.loads(m.text[11:])) if m.text.startswith('QA_CAPTURE ') else None)
+    def visit(path):
+        page.goto(ORIGIN+'/'+path,wait_until='domcontentloaded')
+    def click(selector,target,n=0,placement=None):
+        before=len(events)
+        link=page.locator(selector).nth(n)
+        link.scroll_into_view_if_needed()
+        link.click()
+        page.wait_for_url('**/'+target)
+        page.wait_for_timeout(150)
+        got=events[before:]
+        if placement:
+            assert got==[{'event':'nbjb_free_membership_cta_clicked','placement':placement,'profile':False,'keys':['placement']}],(placement,got)
+        else: assert got==[],('unexpected CTA',got)
+    visit('index.html')
+    click('#first-seven-days a[href="first-seven-days.html"]','first-seven-days.html')
+    click('a.fsd-secondary[href="join.html"]','join.html')
+    print(f'PASS {width} public homepage -> First Seven Days -> Join; no FSD capture',flush=True)
+    for placement in ('home_hero','home_lessons'):
+        visit('index.html')
+        click('a[data-growth-cta="'+placement+'"]','join.html',placement=placement)
+        print(f'PASS {width} {placement} one sanitized capture',flush=True)
+    for n in (0,1):
+        visit('join.html')
+        assert page.locator('a[data-growth-cta="join_signup"]').count()==2
+        click('a[data-growth-cta="join_signup"]','member-auth.html',n,placement='join_signup')
+        assert page.locator('#sign-up-form').is_visible()
+        print(f'PASS {width} join_signup physical link {n+1} one sanitized capture; registration form visible',flush=True)
+    visit('join.html')
+    click('a[href="flamewalker-plus.html"]','flamewalker-plus.html')
+    before=len(events)
+    page.locator('a[href="member-store.html"]').click()
+    page.wait_for_url('**/member-auth.html?next=member-store.html')
+    assert len(events)==before
+    assert page.locator('#sign-in-form').is_visible()
+    print(f'PASS {width} optional Plus -> protected store -> sign-in return route',flush=True)
+    # Test GPC with a separate context; no real analytics calls permitted by route.
+    ctx.close()
+    ctx=browser.new_context(viewport={'width':width,'height':height},service_workers='block')
+    ctx.route('**/*',route)
+    ctx.add_init_script(STUB.replace('get:()=>false,configurable:true','get:()=>true,configurable:true'))
+    page=ctx.new_page()
+    page.goto(ORIGIN+'/index.html',wait_until='domcontentloaded')
+    assert page.evaluate('window.posthog.options === undefined')
+    print(f'PASS {width} GPC prevents initialization',flush=True)
+    ctx.close()
+with sync_playwright() as p:
+    b=p.chromium.launch(headless=True,executable_path=os.environ.get('CHROME_PATH') or None,args=['--no-sandbox'])
+    try:
+        for w,h in ((1280,800),(390,844)):test(b,w,h)
+    finally:b.close()

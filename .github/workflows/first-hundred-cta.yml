@@ -1,0 +1,20 @@
+name: First Hundred isolated CTA acceptance
+on:
+  push:
+    branches: [qa/first-hundred-cta-20261130]
+    paths: ['tests/first_hundred_cta_test.py', '.github/workflows/first-hundred-cta.yml']
+permissions:
+  contents: read
+jobs:
+  isolated-browser:
+    if: github.repository == 'Hansumhunk/not-broken-just-burning' && github.ref == 'refs/heads/qa/first-hundred-cta-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install playwright==1.51.0
+      - run: |
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          python tests/first_hundred_cta_test.py

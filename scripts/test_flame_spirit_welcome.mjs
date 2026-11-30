@@ -53,6 +53,29 @@ test("Complete fixture passes with no claims about real authentication success",
  assert.ok(audit.routes.every(x=>x.present&&x.destination));
  assert.equal(audit.checks.filter(x=>x.ok).length,audit.checks.length);
 });
+test("Current cache-busted auth script and optional lesson skip pass static checks",()=>{
+ const data=fixtures();
+ data["member-auth.html"]=data["member-auth.html"].replace('src="js/member-auth.js"','src="js/member-auth.js?v=member-p2-20261118"');
+ data["member-onboarding.html"]=html("member-onboarding.html",["members.html"],
+   'Your choices stay on this device. <a href="member-start-here.html">Skip Setup &amp; Begin Lesson</a>');
+ const a=auditWelcome(read(data));
+ assert.ok(a.checks.every(c=>c.ok));
+ assert.equal(a.criticalCount,0);
+ assert.equal(a.reviewCount,0);
+});
+test("Wrong script, data-src, external script, and wrong skip destination remain warnings",()=>{
+ for(const src of ['src="js/member-auth.js.evil"','data-src="js/member-auth.js"','src="https://example.invalid/js/member-auth.js"']){
+  const data=fixtures();
+  data["member-auth.html"]=data["member-auth.html"].replace('src="js/member-auth.js"',src);
+  assert.ok(auditWelcome(read(data)).checks.some(c=>c.name.includes("Authentication script")&&!c.ok));
+ }
+ for(const href of ['href="members.html"','data-href="member-start-here.html"']){
+  const data=fixtures();
+  data["member-onboarding.html"]=html("member-onboarding.html",["members.html"],
+    'Your choices stay on this device. <a '+href+'>Skip Setup &amp; Begin Lesson</a>');
+  assert.ok(auditWelcome(read(data)).checks.some(c=>c.name.includes("skip path")&&!c.ok));
+ }
+});
 test("Missing landing-to-join anchor appears as a review, not proven abandonment",()=>{
  const data=fixtures();data["index.html"]=html("index.html",["resources.html"]);
  const audit=auditWelcome(read({...data,"resources.html":html("resources.html")}));
@@ -94,7 +117,10 @@ test("Member noindex omissions generate review flags",()=>{
 });
 test("Summary explicitly excludes sensitive data and unverified conversion metrics",()=>{
  const out=welcomeReport(auditWelcome(read(fixtures())));
- assert.match(out,/pageviews only/i);
+ assert.match(out,/checkout-intent events/i);
+ assert.match(out,/private learning surfaces are excluded/i);
+ assert.match(out,/intent is not a registration/i);
+ assert.doesNotMatch(out,/pageviews only/i);
  assert.match(out,/does not simulate a real browser/i);
  assert.match(out,/founder-reviewable/i);
  assert.doesNotMatch(out,/email@example.com|stripe_secret|actual paying customers increased/i);

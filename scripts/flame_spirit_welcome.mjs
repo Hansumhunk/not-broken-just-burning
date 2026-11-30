@@ -85,11 +85,17 @@ export function auditWelcome(readFile){
  const checks=[
   {name:"Sign-up form is present",ok:/<form\b[^>]*\bid=["']sign-up-form["']/i.test(authHtml)},
   {name:"Sign-up JavaScript references onboarding route",ok:/signUp\s*\(/.test(authJs)&&authJs.includes("member-onboarding.html")},
-  {name:"Authentication script is loaded by account page",ok:/<script\b[^>]*\bsrc=["']js\/member-auth\.js["']/i.test(authHtml)},
+  {name:"Authentication script is referenced by account page",ok:/<script\b[^>]*\ssrc\s*=\s*["']js\/member-auth\.js(?:\?[^"'\s<>#]+)?["']/i.test(authHtml)},
   {name:"Join page explains a free account",ok:/\bfree\b/i.test(bodyVisible(get("join.html")||""))&&/member-auth\.html/i.test(get("join.html")||"")},
   {name:"Free membership is distinguished from the optional paid tier",ok:/flamewalker\+/i.test(bodyVisible(get("join.html")||""))&&/\bfree\b/i.test(bodyVisible(get("join.html")||""))},
   {name:"Onboarding communicates device-local privacy",ok:/\b(?:device|browser)\b/i.test(bodyVisible(get("member-onboarding.html")||""))},
-  {name:"Onboarding offers an optional skip path",ok:/skip setup for now/i.test(clean(bodyVisible(get("member-onboarding.html")||"")))},
+  {name:"Onboarding offers an optional skip path",ok:(()=>{
+    const visible=bodyVisible(get("member-onboarding.html")||"");
+    return /\bskip setup for now\b/i.test(clean(visible)) ||
+      [...visible.matchAll(/<a\b([^>]*?)>([\s\S]*?)<\/a>/gi)].some(m=>
+        /\shref\s*=\s*["']member-start-here\.html["']/i.test(" "+m[1]) &&
+        /^skip setup\s*&\s*begin lesson$/i.test(clean(m[2])));
+  })()},
   {name:"First lesson is marked as free",ok:/\bfree\b/i.test(bodyVisible(get("member-start-here.html")||""))},
   {name:"Membership page distinguishes free from paid access",ok:/\bfree\b/i.test(bodyVisible(get("member-store.html")||""))&&/flamewalker\+/i.test(bodyVisible(get("member-store.html")||""))}
  ];
@@ -147,7 +153,7 @@ export function welcomeReport(audit){
  "1. **Verify first signup with a consented test account in a browser:** successful free registration, email verification if enabled, optional onboarding, dashboard, Start Here lesson and return access. A code reference is not proof that authentication works.",
  "2. **Reduce decision friction:** review whether the Join page makes its single primary free-account action immediately obvious, with a visible existing-account sign-in option and an accurate optional paid-tier explanation.",
  "3. **Keep the first lesson easy to reach:** manually test dashboard and Lessons links after authentication, including mobile navigation and accessibility. Do not add tracking to sensitive journal fields.",
- "4. **Measure appropriately:** existing PostHog collection is anonymous, cookieless **pageviews only**. Page view counts for public entry/Join/auth pages can show directional attention, but cannot establish completed registrations or a user-level funnel. Use separately authorized aggregate registration data before stating signup conversion, and update privacy documentation before adding any new events.",
+ "4. **Measure appropriately:** current source permits anonymous cookieless pageview/pageleave and narrowly scoped free-account CTA and membership checkout-intent events. Authentication and private learning surfaces are excluded; the membership store has a limited exception. Intent is not a registration, payment, checkout reservation or lesson completion. Onboarding and learning activity may remain device-local. Use separately authorized aggregate evidence and do not join identities or add new events without approval.",
  "5. **Only then consider paid upgrades:** confirm free member value first; do not introduce pressure, false urgency or ambiguous free/paid promises.",
  "",
  "## Scope and founder gates","",

@@ -48,3 +48,10 @@
 @media(max-width:860px){.plus-benefit-grid{grid-template-columns:1fr}.plus-benefit-grid article{padding:20px}.plus-track-header{display:block}.plus-track-state{display:inline-block;margin-top:8px}.plus-lesson-grid{grid-template-columns:1fr}.plus-terms-grid{grid-template-columns:1fr}}
 @media(max-width:540px){.plus-lesson-card{padding:19px 17px;gap:12px}.plus-status{width:100%}.plus-track-jumps a{width:100%;text-align:center}.plus-faq details{padding:15px 17px}}
 @media(prefers-reduced-motion:reduce){.plus-track-jumps a{transition:none}}
+
+/* Semantic comparison fits narrow screens without hiding plan differences. */
+.plus-comparison-table{width:100%;table-layout:fixed;border-collapse:collapse;margin:20px 0 26px;color:var(--text);font-size:clamp(.76rem,1.7vw,.95rem);line-height:1.5}
+.plus-comparison-table caption{text-align:left;color:var(--muted);margin:0 0 9px;font-weight:600}
+.plus-comparison-table th,.plus-comparison-table td{border:1px solid var(--line);padding:clamp(7px,1.7vw,15px);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.plus-comparison-table thead th{color:var(--ember-pale);background:var(--panel)}
+.plus-comparison-table th:first-child{width:48%}

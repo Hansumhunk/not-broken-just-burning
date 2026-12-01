@@ -267,7 +267,9 @@ def check_commercial_front_door(browser, origin, mobile=False):
         comparison = page.locator(".plus-comparison-table")
         assert comparison.locator("thead th[scope=col]").count() == 3
         assert comparison.locator("tbody th[scope=row]").count() == 5
-        assert "$14.99/month or $149/year" in comparison.inner_text()
+        assert "$14.99 per month" in comparison.inner_text()
+        assert "$149 per year" in comparison.inner_text()
+        assert page.get_by_role("link", name="Try a free lesson and worksheet").evaluate("(node) => node.getBoundingClientRect().top < window.innerHeight"), "primary CTA starts within initial viewport"
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2")
         page.screenshot(path=str(OUT / f"commercial-candidate-{mode}-hero.png"))
         comparison.scroll_into_view_if_needed()

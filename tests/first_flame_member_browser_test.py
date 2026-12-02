@@ -253,12 +253,92 @@ def check_skip(browser, origin):
     finally:
         context.close()
 
+
+def check_trust_forged_native_writer(browser, origin):
+    """Two real Chromium tabs, same synthetic account and origin; no live providers."""
+    context, a = setup_context(browser, origin)
+    try:
+        identity(a, origin, "fixture-archive-writer")
+        ready(a, origin, "member-work.html")
+        b = context.new_page()
+        b.set_default_timeout(10000)
+        identity(b, origin, "fixture-archive-writer")
+        ready(b, origin, "member-work.html")
+        b.bring_to_front()
+        assert a.evaluate("isSecureContext && !!navigator.locks")
+        assert b.evaluate("isSecureContext && !!navigator.locks")
+        key = "nbjb.member.v2.fixture-archive-writer"
+        lock_name = "nbjb:member-write:" + key
+        a_ready = a.evaluate("window.NBJBMemberService.prepareWrite()")
+        b_ready = b.evaluate("window.NBJBMemberService.prepareWrite()")
+        assert a_ready != b_ready, (a_ready, b_ready)
+        owner, other = (a, b) if a_ready else (b, a)
+        assert owner.evaluate("(name) => navigator.locks.query().then(s => s.held.some(l => l.name === name && l.mode === 'exclusive'))", lock_name)
+        assert other.evaluate("(name) => navigator.locks.request(name, {mode:'exclusive', ifAvailable:true}, lock => Boolean(lock))", lock_name) is False
+        for count, operations in [
+            (2, ["appendA", "appendB"]), (74, ["appendA", "appendB"]),
+            (2, ["focus", "appendB"]), (2, ["remove", "edit"])
+        ]:
+            owner.evaluate("""({key, count}) => {
+                const s=window.NBJBMemberService.defaults();
+                s.activity.entries=Array.from({length:count}, (_,i)=>({id:'fixture-'+i,title:'fictional '+i,data:{index:i}}));
+                s.journey.nextAction='fictional next action';
+                localStorage.setItem(key,JSON.stringify(s));
+            }""", {"key":key,"count":count})
+            target = owner.evaluate("Date.now()+600")
+            for page, op in [(a,operations[0]), (b,operations[1])]:
+                page.evaluate("""({op,target})=>{
+                    window.__trustResult=null;
+                    setTimeout(()=>{
+                        const s=window.NBJBMemberService;
+                        const r=op==='focus'?s.setFocus('Fire Reclamation'):
+                            op==='remove'?s.removeEntry('fixture-0'):
+                            op==='edit'?s.updateEntry('fixture-1',{title:'edited'}):
+                            s.recordToolEntry('One Stone',{title:op});
+                        window.__trustResult={ok:r.ok,reason:r.reason||null};
+                    }, Math.max(0,target-Date.now()));
+                }""", {"op":op,"target":target})
+            for page in (a,b):
+                page.wait_for_function("window.__trustResult !== null")
+            results=[a.evaluate("window.__trustResult"),b.evaluate("window.__trustResult")]
+            assert any(r["ok"] for r in results), (operations, results)
+            for result in results:
+                if not result["ok"]:
+                    assert result["reason"] in ("coordination","capacity","conflict"), result
+            saved=owner.evaluate("(key)=>JSON.parse(localStorage.getItem(key))", key)
+            entries=saved["activity"]["entries"]
+            ids=[e["id"] for e in entries]
+            for op, result in zip(operations,results):
+                if op.startswith("append"):
+                    assert any(e["title"]==op for e in entries)==result["ok"], (op,results)
+                elif op=="focus":
+                    assert (saved["journey"]["focus"]=="Fire Reclamation")==result["ok"]
+                elif op=="remove":
+                    assert ("fixture-0" not in ids)==result["ok"]
+                elif op=="edit":
+                    assert any(e["id"]=="fixture-1" and e["title"]=="edited" for e in entries)==result["ok"]
+            removed = operations[0]=="remove" and results[0]["ok"]
+            assert all(("fixture-"+str(i)) in ids for i in range(count) if not (removed and i==0))
+            assert saved["journey"]["nextAction"]=="fictional next action"
+            assert len(ids)==len(set(ids)) and len(ids)<=75
+            print("PASS Trust Forged native two-tab attempts", count, operations, results)
+        owner.close()
+        other.bring_to_front()
+        other.wait_for_function("async () => await window.NBJBMemberService.prepareWrite()")
+        before=other.evaluate("(key)=>JSON.parse(localStorage.getItem(key)).activity.entries.length",key)
+        assert other.evaluate("window.NBJBMemberService.recordToolEntry('One Stone',{title:'after handoff'}).ok")
+        assert other.evaluate("(key)=>JSON.parse(localStorage.getItem(key)).activity.entries.length",key)==before+1
+        print("PASS Trust Forged native writer handoff and preservation; synthetic identity only")
+    finally:
+        context.close()
+
 if __name__ == "__main__":
     binary = shutil.which("google-chrome") or shutil.which("google-chrome-stable") or shutil.which("chromium")
     assert binary, "Chromium/Google Chrome required"
     with local_server() as origin, sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=binary, args=["--no-sandbox"])
         try:
+            check_trust_forged_native_writer(browser, origin)
             check_guest(browser, origin)
             check_skip(browser, origin)
             check_onboarding(browser, origin, mobile=False)

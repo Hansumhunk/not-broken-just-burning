@@ -234,7 +234,14 @@
 
   function renderWork() {
     if (page !== 'work') return;
-    const allEntries = service.listEntries();
+    const read = service.readState?.();
+    if (read && !read.ok) {
+      const list = document.querySelector('#member-work-list');
+      if (list) list.textContent = service.archiveReadMessage();
+      status(service.archiveReadMessage());
+      return;
+    }
+    const allEntries = read ? read.data.activity.entries : service.listEntries();
     refreshThemeFilter(allEntries);
 
     const search = (document.querySelector('#member-work-search')?.value || '').trim().toLowerCase();
@@ -391,7 +398,14 @@
     if (page !== 'progress') return;
     activeReviewDays = days;
     const cutoff = Date.now() - (days * 24 * 60 * 60 * 1000);
-    const entries = service.listEntries().filter((entry) => Number(entry.createdAt || 0) >= cutoff);
+    const read = service.readState?.();
+    if (read && !read.ok) {
+      const count = document.querySelector('[data-review-count]');
+      if (count) count.textContent = 'Unavailable';
+      status(service.archiveReadMessage());
+      return;
+    }
+    const entries = (read ? read.data.activity.entries : service.listEntries()).filter((entry) => Number(entry.createdAt || 0) >= cutoff);
     const themes = countBy(entries.flatMap((entry) => metaFor(entry).themes));
     const outcomes = countBy(entries.map((entry) => metaFor(entry).outcome).filter(Boolean)).map(([key, count]) => [outcomeLabels[key] || key, count]);
     const tools = countBy(entries.map((entry) => entry.tool));
@@ -426,7 +440,7 @@
     }
     set('[data-review-prompt]', prompt);
 
-    const saved = service.getPeriodicReview(days);
+    const saved = read ? read.data.review.periodic?.[String(days)] || {} : service.getPeriodicReview(days);
     const takeaway = document.querySelector('#review-takeaway');
     const next = document.querySelector('#review-next-action');
     if (takeaway) takeaway.value = saved.takeaway || '';
@@ -437,8 +451,9 @@
   function renderPatternLens() {
     if (page !== 'progress') return;
     const data = service.load();
+    if (data.storageUnavailable) return status(service.archiveReadMessage());
     const lens = data.review?.patternLens || {};
-    const entries = service.listEntries();
+    const entries = data.activity?.entries || service.listEntries();
     const statement = document.querySelector('#pattern-lens-statement');
     const hypothesis = document.querySelector('#pattern-lens-hypothesis');
     if (statement && document.activeElement !== statement) statement.value = lens.statement || '';
@@ -511,22 +526,22 @@
       const takeaway = document.querySelector('#review-takeaway')?.value.trim() || '';
       const nextAction = document.querySelector('#review-next-action')?.value.trim() || '';
       const result = service.savePeriodicReview(activeReviewDays, takeaway, nextAction);
-      status(result.ok ? `${activeReviewDays}-day review takeaway saved on this device.` : 'Your browser blocked saving review notes.');
-      renderReview(activeReviewDays);
+      status(result.ok ? `${activeReviewDays}-day review takeaway saved on this device.` : service.archiveSaveMessage(result));
+      if (result.ok) renderReview(activeReviewDays);
     });
     document.querySelector('#save-pattern-lens')?.addEventListener('click', () => {
       const statement = document.querySelector('#pattern-lens-statement')?.value.trim() || '';
       const hypothesis = document.querySelector('#pattern-lens-hypothesis')?.value.trim() || '';
       if (!statement) return status('Write the pattern you want to examine before saving a Pattern Lens.');
       const result = service.setPatternLens({ statement, hypothesis });
-      status(result.ok ? 'Pattern Lens saved on this device.' : 'Your browser blocked saving the Pattern Lens.');
-      renderPatternLens();
+      status(result.ok ? 'Pattern Lens saved on this device.' : service.archiveSaveMessage(result));
+      if (result.ok) renderPatternLens();
     });
     document.querySelector('#clear-pattern-lens')?.addEventListener('click', () => {
       if (!window.confirm('Clear this Pattern Lens and its entry classifications from this device? Saved My Work entries will remain.')) return;
       const result = service.clearPatternLens();
-      status(result.ok ? 'Pattern Lens cleared. Saved work remains.' : 'Your browser blocked clearing the Pattern Lens.');
-      renderPatternLens();
+      status(result.ok ? 'Pattern Lens cleared. Saved work remains.' : service.archiveSaveMessage(result));
+      if (result.ok) renderPatternLens();
     });
     renderReview(30);
     renderPatternLens();
@@ -547,8 +562,8 @@
     const relation = event.target.closest('[data-lens-relation]');
     if (relation) {
       const result = service.setPatternLensRelation(relation.dataset.lensRelation || '', relation.value);
-      status(result.ok ? 'Pattern Lens classification updated.' : 'That saved entry could not be updated.');
-      renderPatternLens();
+      status(result.ok ? 'Pattern Lens classification updated.' : service.archiveSaveMessage(result));
+      if (result.ok) renderPatternLens();
     }
   });
 
@@ -569,15 +584,17 @@
         followUpStatus: editor.querySelector('[data-edit-follow-up]')?.value || '',
         followUpNote: editor.querySelector('[data-edit-follow-up-note]')?.value.trim() || ''
       });
-      status(result.ok ? 'Saved comparison context updated.' : 'That saved entry could not be updated.');
-      renderWork();
+      status(result.ok ? 'Saved comparison context updated.' : service.archiveSaveMessage(result));
+      if (result.ok) renderWork();
       return;
     }
 
     const copyButton = event.target.closest('[data-copy-entry]');
     if (!copyButton) return;
     event.stopPropagation();
-    const entry = service.listEntries().find((item) => item.id === copyButton.dataset.copyEntry);
+    const read = service.readState?.();
+    if (read && !read.ok) return status(service.archiveReadMessage());
+    const entry = (read ? read.data.activity.entries : service.listEntries()).find((item) => item.id === copyButton.dataset.copyEntry);
     if (!entry) return status('That saved entry could not be found.');
     const copied = await copyText(entryText(entry));
     status(copied ? 'Saved entry copied with its comparison context.' : 'Copy failed.');

@@ -61,7 +61,7 @@
       if (!alreadySaved) {
         const result = service.recordToolEntry(config.tool, pending.payload);
         if (!result.ok || !result.entry?.id || !service.listEntries(config.tool).some((entry) => entry.id === result.entry.id)) {
-          throw new Error('The saved-work entry could not be verified in local storage.');
+          throw new Error(service.archiveSaveMessage?.(result) || 'The saved-work entry could not be verified in local storage.');
         }
       }
       sessionStorage.removeItem(PENDING_KEY);
@@ -472,6 +472,8 @@
         return;
       }
 
+      const read = service.readState?.();
+      if (read && !read.ok) return flash(controls.status, service.archiveReadMessage());
       const recent = service.listEntries(config.tool)[0];
       const sameMeta = recent && JSON.stringify(recent.meta || {}) === JSON.stringify(payload.meta || {});
       if (recent && Date.now() - recent.createdAt < 8000 && recent.summary === payload.summary && recent.title === payload.title && sameMeta) {
@@ -486,7 +488,7 @@
         clearMetadata(key, controls.panel);
         controls.status.textContent = config.tool + ' saved to My Work. Select Open My Work to verify it.';
       } else {
-        controls.status.textContent = 'Unable to verify this save on this device. Copy your notes and try again.';
+        controls.status.textContent = service.archiveSaveMessage?.(result) || 'Unable to verify this save on this device. Copy your notes and try again.';
       }
     });
   });

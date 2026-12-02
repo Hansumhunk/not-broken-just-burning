@@ -136,6 +136,7 @@
   }
 
   function renderCommon(data = service.load()) {
+    if (data.storageUnavailable) { refreshStorageNotice(); return; }
     const name = data.profile.displayName;
     const values = data.journey.values || [];
     fillText('[data-member-name]', name, 'Flamewalker');
@@ -197,8 +198,18 @@
   }
 
   function renderProgressHistory() {
-    const entries = service.listEntries();
-    const patternEntries = service.listEntries('Pattern Map');
+    const read = service.readState?.();
+    if (read && !read.ok) {
+      fillText('[data-activity-count]', 'Unavailable');
+      fillText('[data-pattern-count]', 'Unavailable');
+      fillText('[data-last-activity]', 'Unavailable');
+      const history = document.querySelector('#member-history-list');
+      if (history) history.textContent = service.archiveReadMessage();
+      refreshStorageNotice();
+      return;
+    }
+    const entries = read ? read.data.activity.entries : service.listEntries();
+    const patternEntries = entries.filter(entry => entry.tool === 'Pattern Map');
     fillText('[data-activity-count]', String(entries.length), '0');
     fillText('[data-pattern-count]', String(patternEntries.length), '0');
     fillText('[data-last-activity]', entries[0] ? formatDate(entries[0].createdAt) : '', 'No saved activity yet');
@@ -279,10 +290,23 @@
   }
 
   function renderMyWork() {
-    const allEntries = service.listEntries();
+    const read = service.readState?.();
+    if (read && !read.ok) {
+      fillText('[data-work-total]', 'Unavailable');
+      fillText('[data-work-tool]', 'Unavailable');
+      const capacity = document.querySelector('#member-work-capacity');
+      if (capacity) capacity.textContent = service.archiveReadMessage();
+      const list = document.querySelector('#member-work-list');
+      if (list) list.textContent = service.archiveReadMessage();
+      refreshStorageNotice();
+      return;
+    }
+    const allEntries = read ? read.data.activity.entries : service.listEntries();
     fillText('[data-work-total]', String(allEntries.length), '0');
+    const capacity = document.querySelector('#member-work-capacity');
+    if (capacity) capacity.textContent = allEntries.length + ' saved entries · limit for new saves: ' + service.MAX_ACTIVITY_ENTRIES + '. ' + (allEntries.length >= service.MAX_ACTIVITY_ENTRIES ? 'New saves are paused; copy or deliberately remove existing work before saving more. Existing entries stay intact.' : 'New saves do not automatically remove existing entries. Browser storage limits may still prevent a save.');
     document.querySelectorAll('[data-work-tool]').forEach((node) => {
-      node.textContent = String(service.listEntries(node.dataset.workTool || '').length);
+      node.textContent = String(allEntries.filter(entry => !node.dataset.workTool || entry.tool === node.dataset.workTool).length);
     });
 
     const search = document.querySelector('#member-work-search');
@@ -415,17 +439,17 @@
   if (quickAction) quickAction.value = state.journey.nextAction || '';
   document.querySelector('#save-quick-action')?.addEventListener('click', () => {
     const result = service.update({ journey: { nextAction: quickAction?.value.trim() || '' } });
-    renderCommon(result.data);
-    status(result.ok ? 'Next honest action saved on this device.' : 'Your browser blocked local saving.');
+    if (result.ok) renderCommon(result.data);
+    status(result.ok ? 'Next honest action saved on this device.' : service.archiveSaveMessage(result));
   });
 
   document.querySelectorAll('[data-set-focus]').forEach((button) => {
     button.addEventListener('click', () => {
       const focus = button.dataset.setFocus || '';
       const result = service.setFocus(focus);
-      renderCommon(result.data);
-      paintFocus(result.data);
-      status(result.ok ? `${focus} is now your current focus.` : 'Focus changed for this visit, but local saving was blocked.');
+      if (result.ok) renderCommon(result.data);
+      if (result.ok) paintFocus(result.data);
+      status(result.ok ? `${focus} is now your current focus.` : service.archiveSaveMessage(result));
     });
   });
 
@@ -452,8 +476,8 @@
     if (stage) select.value = state.journey.progress[stage] || 'not-started';
     select.addEventListener('change', () => {
       const result = service.setStageProgress(stage, select.value);
-      renderCommon(result.data);
-      status(result.ok ? 'Path progress updated on this device.' : 'Progress changed for this visit, but local saving was blocked.');
+      if (result.ok) renderCommon(result.data);
+      status(result.ok ? 'Path progress updated on this device.' : service.archiveSaveMessage(result));
     });
   });
 
@@ -476,8 +500,8 @@
         visibility: profileVisibility?.value || 'private'
       }
     });
-    renderCommon(result.data);
-    status(result.ok ? 'Profile saved on this device.' : 'Your browser blocked local saving.');
+    if (result.ok) renderCommon(result.data);
+    status(result.ok ? 'Profile saved on this device.' : service.archiveSaveMessage(result));
   });
 
   const onboardingName = document.querySelector('#onboarding-name');
@@ -495,6 +519,10 @@
     const chosenFocus = onboardingFocus?.value || '';
     const focus = service.stages.includes(chosenFocus) ? chosenFocus : '';
     const current = service.load();
+    if (current.storageUnavailable) {
+      if (onboardingSaveStatus) { onboardingSaveStatus.hidden = false; onboardingSaveStatus.textContent = service.archiveReadMessage(); }
+      return;
+    }
     const progress = { ...current.journey.progress };
     if (focus && progress[focus] === 'not-started') progress[focus] = 'in-progress';
 
@@ -540,18 +568,27 @@
       }
     });
     if (result.ok) applyMotion(motion?.value);
-    status(result.ok ? 'Preferences saved on this device.' : 'Your browser blocked local saving.');
+    status(result.ok ? 'Preferences saved on this device.' : service.archiveSaveMessage(result));
   });
 
   document.querySelector('#export-member-data')?.addEventListener('click', async () => {
     if (!window.confirm('Copy private local member data to the clipboard? Anyone who can access the clipboard may see it.')) return;
-    const copied = await copyText(service.exportJson());
-    status(copied ? 'Device-local member data copied as JSON.' : 'Copy failed.');
+    try {
+      const json = service.exportJson();
+      const copied = await copyText(json);
+      status(copied ? 'Device-local member data copied as JSON.' : 'Copy failed.');
+    } catch (_) {
+      refreshStorageNotice();
+      status(service.archiveReadMessage());
+    }
   });
 
   document.querySelector('#copy-member-work')?.addEventListener('click', async () => {
-    const entries = service.listEntries();
+    const read = service.readState?.();
+    if (read && !read.ok) { refreshStorageNotice(); return status(service.archiveReadMessage()); }
+    const entries = read ? read.data.activity.entries : service.listEntries();
     if (!entries.length) return status('There is no saved work on this device yet.');
+    if (!window.confirm('Copy private saved reflections to the clipboard? Anyone with clipboard access may see them.')) return;
     const copied = await copyText(JSON.stringify(entries, null, 2));
     status(copied ? 'Saved work data copied.' : 'Copy failed.');
   });
@@ -560,9 +597,9 @@
   document.querySelector('#member-work-filter')?.addEventListener('change', renderMyWork);
 
   document.querySelector('#clear-member-activity')?.addEventListener('click', () => {
-    if (!window.confirm('Clear saved member tool history from this device? Your profile and Path progress will remain.')) return;
+    if (!window.confirm('Clear saved tool history from the active archive? Profile and Path progress remain. Previous-version recovery data is separate.')) return;
     const result = service.clearActivity();
-    status(result.ok ? 'Saved tool history cleared from this device.' : 'Your browser blocked clearing local history.');
+    status(result.ok ? 'Saved tool history cleared from this device.' : service.archiveSaveMessage(result));
     renderProgressHistory();
     renderMyWork();
   });
@@ -570,7 +607,9 @@
   document.addEventListener('click', async (event) => {
     const copyButton = event.target.closest('[data-copy-entry]');
     if (copyButton) {
-      const entry = service.listEntries().find((item) => item.id === copyButton.dataset.copyEntry);
+      const read = service.readState?.();
+      if (read && !read.ok) { refreshStorageNotice(); return status(service.archiveReadMessage()); }
+      const entry = (read ? read.data.activity.entries : service.listEntries()).find((item) => item.id === copyButton.dataset.copyEntry);
       if (!entry) return status('That saved entry could not be found.');
       const copied = await copyText(entryText(entry));
       return status(copied ? 'Saved entry copied.' : 'Copy failed.');
@@ -578,18 +617,87 @@
 
     const deleteButton = event.target.closest('[data-delete-entry]');
     if (!deleteButton) return;
-    if (!window.confirm('Remove this saved reflection from member history on this device?')) return;
-    service.removeEntry(deleteButton.dataset.deleteEntry || '');
+    if (!window.confirm('Remove this saved reflection from the active archive? Any retained previous-version recovery record is separate and is not edited by this action.')) return;
+    const result = service.removeEntry(deleteButton.dataset.deleteEntry || '');
+    if (!result.ok) return status('Could not remove this reflection. Keep or copy any draft, close other NBJB tabs if needed, and retry.');
     renderProgressHistory();
     renderMyWork();
+    status('Reflection removed from My Work on this device. Your separately saved Dashboard next action was not changed.');
   });
 
   document.querySelector('#clear-member-device')?.addEventListener('click', () => {
-    if (!window.confirm('Clear the Flamewalker profile, progress, and saved member history stored on this device? This cannot be undone here.')) return;
+    if (!window.confirm('Clear the current account profile, progress, saved member history and retained previous-version recovery records from this device? This cannot be undone here.')) return;
     const cleared = service.reset();
     status(cleared ? 'Member data cleared from this device.' : 'Your browser blocked clearing local data.');
     if (cleared) window.setTimeout(() => { window.location.href = 'member-onboarding.html'; }, 500);
   });
+
+  let archiveNotice;
+  let archiveNoticeText;
+  let activateArchiveButton;
+  let previousArchiveButton;
+  let archiveNoticeStatus;
+  function refreshStorageNotice() {
+    if (!service.readState || !document.querySelector('main')) return;
+    const read = service.readState();
+    const recoveryPage = page === 'work' || page === 'settings';
+    if (!archiveNotice) {
+      archiveNotice = document.createElement('section');
+      archiveNotice.id = 'member-storage-safety';
+      archiveNotice.className = 'section-shell member-panel';
+      archiveNotice.setAttribute('aria-label', 'Device-local storage safety');
+      archiveNoticeText = document.createElement('p');
+      archiveNoticeText.setAttribute('role', 'status');
+      archiveNoticeText.setAttribute('aria-live', 'polite');
+      activateArchiveButton = document.createElement('button');
+      activateArchiveButton.type = 'button';
+      activateArchiveButton.className = 'button button-primary';
+      activateArchiveButton.textContent = 'Activate protected storage';
+      previousArchiveButton = document.createElement('button');
+      previousArchiveButton.type = 'button';
+      previousArchiveButton.className = 'button button-ghost';
+      previousArchiveButton.textContent = 'Copy previous-version recovery data';
+      archiveNoticeStatus = document.createElement('p');
+      archiveNoticeStatus.setAttribute('role', 'status');
+      archiveNoticeStatus.setAttribute('aria-live', 'polite');
+      archiveNotice.append(archiveNoticeText, activateArchiveButton, previousArchiveButton, archiveNoticeStatus);
+      document.querySelector('main').prepend(archiveNotice);
+      activateArchiveButton.addEventListener('click', async () => {
+        if (!window.confirm('Keep or copy unsaved drafts and close other NBJB tabs first. Copy your existing saved work into protected local storage? The older copy stays on this device for recovery. Later changes in obsolete tabs are not automatically merged.')) return;
+        const ready = await service.prepareWrite();
+        const result = ready ? service.activateProtectedArchive() : {ok:false,reason:'coordination'};
+        refreshStorageNotice();
+        archiveNoticeStatus.textContent = result.ok
+          ? 'Protected storage is active. Your previous-version data has not been deleted. You can continue saving without reloading this page.'
+          : service.archiveSaveMessage(result);
+      });
+      previousArchiveButton.addEventListener('click', async () => {
+        if (!window.confirm('Copy previous-version local recovery data to your clipboard? It may contain private reflections and may differ from current saved work. This does not merge or restore anything.')) return;
+        try {
+          const recovery = service.exportPreviousJson();
+          archiveNoticeStatus.textContent = recovery === null ? 'No previous-version recovery record exists for this account on this device.'
+            : await copyText(recovery) ? 'Previous-version recovery data copied. Keep it private; it has not been merged.' : 'Recovery copy failed.';
+        } catch (_) {
+          archiveNoticeStatus.textContent = 'Previous-version data is unavailable. No recovery copy was made. Do not clear browser data.';
+        }
+      });
+    }
+    archiveNotice.hidden = read.ok && !read.requiresActivation && !read.readOnly && !recoveryPage;
+    archiveNoticeText.textContent = !read.ok ? service.archiveReadMessage() :
+      read.readOnly ? 'Protected storage is in read-only recovery mode. Copy saved work if needed; new saves, edits and deletion are paused. Keep or copy your drafts.' :
+      read.requiresActivation ? 'Existing saved work is readable. To protect new saves from obsolete NBJB tabs, keep or copy your draft, close other NBJB tabs and activate protected storage. This copies existing work without deleting the old record.' :
+      'Saved work remains on this device. Obsolete tabs may still change previous-version data; close them before continuing. If you used an old tab after activating protection, copy the previous-version recovery data separately. Nothing is merged automatically. Removing an active entry does not erase a retained previous-version copy; Clear Member Data removes both records.';
+    activateArchiveButton.hidden = !read.ok || !read.requiresActivation || read.readOnly;
+    previousArchiveButton.hidden = !recoveryPage && !read.requiresActivation;
+  }
+
+  if (service.readState) {
+    window.addEventListener?.('storage', event => {
+      if (event.key === null || event.key === service.KEY || event.key === service.KEY.replace('nbjb.member.v3.', 'nbjb.member.v2.')) refreshStorageNotice();
+    });
+    window.addEventListener?.('focus', refreshStorageNotice);
+    refreshStorageNotice();
+  }
 
   ensureMemberNav();
   renderCommon(state);

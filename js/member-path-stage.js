@@ -262,6 +262,7 @@
   const focusButton=byId('path-stage-set-focus');
   function refreshFocus() {
     const state=service.load();
+    if (state.storageUnavailable) { status.textContent=service.archiveReadMessage(); return; }
     const selected=state.journey.focus===chapter.name;
     set('path-stage-focus-caption',selected?'Current focus on your Dashboard':'Exploring this stage does not change your current focus.');
     focusButton.textContent=selected?'Current focus selected':'Set as my current focus';
@@ -272,13 +273,13 @@
   const status=byId('path-stage-result');
   stateSelect.addEventListener('change',()=>{
     const result=service.setStageProgress(chapter.name,stateSelect.value);
-    status.textContent=result.ok?'Practice status updated on this device.':'Your browser blocked saving the practice status.';
-    refreshFocus();
+    status.textContent=result.ok?'Practice status updated on this device.':service.archiveSaveMessage(result);
+    if (result.ok) refreshFocus();
   });
   focusButton.addEventListener('click',()=>{
     const result=service.setFocus(chapter.name);
-    status.textContent=result.ok?'This stage is now your current focus on the Dashboard.':'Your browser blocked saving the current focus.';
-    refreshFocus();
+    status.textContent=result.ok?'This stage is now your current focus on the Dashboard.':service.archiveSaveMessage(result);
+    if (result.ok) refreshFocus();
   });
   function answers(){
     return fields.map(({item,textarea},index)=>({
@@ -300,7 +301,9 @@
     return {journal,small,full};
   }
   function savedHistory(){
-    const entries=service.listEntries('Path Reflection').filter(entry=>entry.data?.stageKey===slug);
+    const read=service.readState?.();
+    if (read && !read.ok) { status.textContent=service.archiveReadMessage(); return; }
+    const entries=(read ? read.data.activity.entries.filter(entry=>entry.tool==='Path Reflection') : service.listEntries('Path Reflection')).filter(entry=>entry.data?.stageKey===slug);
     set('path-stage-last-saved',entries.length
       ? 'You have '+entries.length+' saved Path reflection'+(entries.length===1?'':'s')+
         ' for this stage in My Work on this browser. You can return to any of them.'
@@ -332,7 +335,7 @@
       }
     });
     if(!record.ok){
-      status.textContent='Your browser could not save this reflection. Copy your work before leaving this page.';
+      status.textContent=service.archiveSaveMessage?.(record)||'Your browser could not save this reflection. Copy your work before leaving this page.';
       return;
     }
     if(byId('path-stage-update-next-action').checked&&result.small){

@@ -10,6 +10,7 @@ from pathlib import Path
 from threading import Thread
 import json
 import shutil
+import subprocess
 
 from playwright.sync_api import sync_playwright
 
@@ -21,10 +22,15 @@ OUT.mkdir(parents=True, exist_ok=True)
 # to live Supabase, or external browser network.
 AUTH_FIXTURE = r"""
 (() => {
+  const realGet = Storage.prototype.getItem;
+  Storage.prototype.getItem = function(key) {
+    if (window.__qaBlockProtectedRead && key.startsWith('nbjb.member.v3.')) throw new Error('Synthetic inaccessible archive');
+    return realGet.call(this, key);
+  };
   const realSet = Storage.prototype.setItem;
   Storage.prototype.setItem = function(key, value) {
     if (window.__qaBlockStorage) throw new Error('Synthetic quota limit');
-    if (key.startsWith('nbjb.member.v2.')) window.__qaMemberWrites = (window.__qaMemberWrites || 0) + 1;
+    if (key.startsWith('nbjb.member.v3.')) window.__qaMemberWrites = (window.__qaMemberWrites || 0) + 1;
     return realSet.call(this, key, value);
   };
   const user = () => {
@@ -168,7 +174,7 @@ def check_onboarding(browser, origin, mobile=False):
         assert page.locator("h1").count() >= 1
         # Persisted focus, profile and action; no forced disclosure or purchase.
         stored = page.evaluate("""() => JSON.parse(localStorage.getItem(
-          'nbjb.member.v2.fixture-alpha'))""")
+          'nbjb.member.v3.fixture-alpha'))""")
         assert stored["journey"]["focus"] == "Fire Reclamation"
         assert stored["journey"]["progress"]["Fire Reclamation"] == "in-progress"
         assert stored["journey"]["nextAction"] == "Write one calm question"
@@ -184,7 +190,7 @@ def check_onboarding(browser, origin, mobile=False):
         page.locator("#start-here-form button[type=submit]").click()
         assert "could not save" in page.locator("#start-here-status").inner_text().lower()
         assert page.evaluate("""() => {
-          const d = JSON.parse(localStorage.getItem('nbjb.member.v2.fixture-alpha'));
+          const d = JSON.parse(localStorage.getItem('nbjb.member.v3.fixture-alpha'));
           return d.journey.nextAction === 'Write one calm question' && d.activity.entries.length === 0;
         }""")
         page.evaluate("window.__qaBlockStorage = false")
@@ -192,7 +198,7 @@ def check_onboarding(browser, origin, mobile=False):
         page.locator("#start-here-form button[type=submit]").click()
         assert "saved to my work" in page.locator("#start-here-status").inner_text().lower()
         assert page.evaluate("window.__qaMemberWrites || 0") - writes_before == 1, "Start Here action and reflection must save in one write"
-        saved_after = page.evaluate("""() => JSON.parse(localStorage.getItem('nbjb.member.v2.fixture-alpha'))""")
+        saved_after = page.evaluate("""() => JSON.parse(localStorage.getItem('nbjb.member.v3.fixture-alpha'))""")
         assert len(saved_after["activity"]["entries"]) == 1
         assert saved_after["activity"]["entries"][0]["data"]["facts"] == "A meeting is scheduled."
         assert saved_after["journey"]["nextAction"] == "Prepare one question."
@@ -200,7 +206,7 @@ def check_onboarding(browser, origin, mobile=False):
         page.locator("#start-here-form button[type=submit]").dblclick()
         assert "no duplicate" in page.locator("#start-here-status").inner_text().lower()
         assert page.evaluate("window.__qaMemberWrites || 0") == saved_writes
-        assert page.evaluate("""() => JSON.parse(localStorage.getItem('nbjb.member.v2.fixture-alpha')).activity.entries.length""") == 1
+        assert page.evaluate("""() => JSON.parse(localStorage.getItem('nbjb.member.v3.fixture-alpha')).activity.entries.length""") == 1
         ready(page, origin, "members.html")
         assert "Fire Reclamation" in page.locator('[data-dashboard-focus-name]').inner_text()
         assert "Prepare one question." in page.locator('[data-dashboard-action-state]').inner_text()
@@ -232,9 +238,9 @@ def check_onboarding(browser, origin, mobile=False):
         page.locator('body[data-member-access="granted"]').wait_for()
         assert "QA Flamewalker" not in page.locator("body").inner_text()
         assert "Prepare one question." not in page.locator('[data-dashboard-action-state]').inner_text()
-        assert page.evaluate("localStorage.getItem('nbjb.member.v2.fixture-beta')") is None
+        assert page.evaluate("localStorage.getItem('nbjb.member.v3.fixture-beta')") is None
         # The first user's local record is retained but not loaded into second view.
-        assert page.evaluate("localStorage.getItem('nbjb.member.v2.fixture-alpha')") is not None
+        assert page.evaluate("localStorage.getItem('nbjb.member.v3.fixture-alpha')") is not None
         print("PASS", mode, "synthetic two-identity browser storage isolation")
     finally:
         context.close()
@@ -248,8 +254,186 @@ def check_skip(browser, origin):
         page.wait_for_url("**/member-start-here.html")
         page.locator('body[data-member-access="granted"]').wait_for()
         assert page.locator("#start-here-form").count() == 1
-        assert page.evaluate("localStorage.getItem('nbjb.member.v2.fixture-skip')") is None
+        assert page.evaluate("localStorage.getItem('nbjb.member.v3.fixture-skip')") is None
         print("PASS optional onboarding skip, no implicit personal progress record")
+    finally:
+        context.close()
+
+
+def check_trust_forged_native_writer(browser, origin):
+    """Two real Chromium tabs, same synthetic account and origin; no live providers."""
+    context, a = setup_context(browser, origin)
+    try:
+        identity(a, origin, "fixture-archive-writer")
+        ready(a, origin, "member-work.html")
+        b = context.new_page()
+        b.set_default_timeout(10000)
+        identity(b, origin, "fixture-archive-writer")
+        ready(b, origin, "member-work.html")
+        b.bring_to_front()
+        assert a.evaluate("isSecureContext && !!navigator.locks")
+        assert b.evaluate("isSecureContext && !!navigator.locks")
+        key = "nbjb.member.v3.fixture-archive-writer"
+        lock_name = "nbjb:member-write:" + key
+        a_ready = a.evaluate("window.NBJBMemberService.prepareWrite()")
+        b_ready = b.evaluate("window.NBJBMemberService.prepareWrite()")
+        assert a_ready != b_ready, (a_ready, b_ready)
+        owner, other = (a, b) if a_ready else (b, a)
+        assert owner.evaluate("(name) => navigator.locks.query().then(s => s.held.some(l => l.name === name && l.mode === 'exclusive'))", lock_name)
+        assert other.evaluate("(name) => navigator.locks.request(name, {mode:'exclusive', ifAvailable:true}, lock => Boolean(lock))", lock_name) is False
+        for count, operations in [
+            (2, ["appendA", "appendB"]), (74, ["appendA", "appendB"]),
+            (2, ["focus", "appendB"]), (2, ["remove", "edit"])
+        ]:
+            owner.evaluate("""({key, count}) => {
+                const s=window.NBJBMemberService.defaults();
+                s.activity.entries=Array.from({length:count}, (_,i)=>({id:'fixture-'+i,title:'fictional '+i,data:{index:i}}));
+                s.journey.nextAction='fictional next action';
+                localStorage.setItem(key,JSON.stringify(s));
+            }""", {"key":key,"count":count})
+            target = owner.evaluate("Date.now()+600")
+            for page, op in [(a,operations[0]), (b,operations[1])]:
+                page.evaluate("""({op,target})=>{
+                    window.__trustResult=null;
+                    setTimeout(()=>{
+                        const s=window.NBJBMemberService;
+                        const r=op==='focus'?s.setFocus('Fire Reclamation'):
+                            op==='remove'?s.removeEntry('fixture-0'):
+                            op==='edit'?s.updateEntry('fixture-1',{title:'edited'}):
+                            s.recordToolEntry('One Stone',{title:op});
+                        window.__trustResult={ok:r.ok,reason:r.reason||null};
+                    }, Math.max(0,target-Date.now()));
+                }""", {"op":op,"target":target})
+            for page in (a,b):
+                page.wait_for_function("window.__trustResult !== null")
+            results=[a.evaluate("window.__trustResult"),b.evaluate("window.__trustResult")]
+            assert any(r["ok"] for r in results), (operations, results)
+            for result in results:
+                if not result["ok"]:
+                    assert result["reason"] in ("coordination","capacity","conflict"), result
+            saved=owner.evaluate("(key)=>JSON.parse(localStorage.getItem(key))", key)
+            entries=saved["activity"]["entries"]
+            ids=[e["id"] for e in entries]
+            for op, result in zip(operations,results):
+                if op.startswith("append"):
+                    assert any(e["title"]==op for e in entries)==result["ok"], (op,results)
+                elif op=="focus":
+                    assert (saved["journey"]["focus"]=="Fire Reclamation")==result["ok"]
+                elif op=="remove":
+                    assert ("fixture-0" not in ids)==result["ok"]
+                elif op=="edit":
+                    assert any(e["id"]=="fixture-1" and e["title"]=="edited" for e in entries)==result["ok"]
+            removed = operations[0]=="remove" and results[0]["ok"]
+            assert all(("fixture-"+str(i)) in ids for i in range(count) if not (removed and i==0))
+            assert saved["journey"]["nextAction"]=="fictional next action"
+            assert len(ids)==len(set(ids)) and len(ids)<=75
+            print("PASS Trust Forged native two-tab attempts", count, operations, results)
+        owner.close()
+        other.bring_to_front()
+        other.wait_for_function("async () => await window.NBJBMemberService.prepareWrite()")
+        before=other.evaluate("(key)=>JSON.parse(localStorage.getItem(key)).activity.entries.length",key)
+        assert other.evaluate("window.NBJBMemberService.recordToolEntry('One Stone',{title:'after handoff'}).ok")
+        assert other.evaluate("(key)=>JSON.parse(localStorage.getItem(key)).activity.entries.length",key)==before+1
+        print("PASS Trust Forged native writer handoff and preservation; synthetic identity only")
+    finally:
+        context.close()
+
+
+def check_trust_forged_mixed_version(browser, origin):
+    """Actual old production service in a separate native tab; synthetic storage only."""
+    old_source = subprocess.check_output([
+        "git", "show", "c9bd16d4223e8e1c82af9354ebdff845212f741b:js/member-service.js"
+    ], cwd=ROOT, text=True)
+    context, a = setup_context(browser, origin)
+    try:
+        identity(a, origin, "fixture-mixed")
+        ready(a, origin, "member-work.html")
+        old_key = "nbjb.member.v2.fixture-mixed"
+        new_key = "nbjb.member.v3.fixture-mixed"
+        a.evaluate("""(key) => {
+            const data=window.NBJBMemberService.defaults();
+            data.activity.entries=Array.from({length:75},(_,i)=>({id:'old-'+i,title:'fictional '+i,tool:'One Stone'}));
+            data.journey.nextAction='fictional existing action';
+            localStorage.setItem(key,JSON.stringify(data));
+        }""", old_key)
+        original = a.evaluate("(key)=>localStorage.getItem(key)", old_key)
+        a.reload(wait_until="domcontentloaded")
+        a.locator('body[data-member-access="granted"]').wait_for()
+        assert a.evaluate("window.NBJBMemberService.readState().requiresActivation")
+        assert a.evaluate("(key)=>localStorage.getItem(key)", new_key) is None
+        assert a.get_by_role("button",name="Activate protected storage").is_visible()
+        a.once("dialog", lambda dialog: dialog.accept())
+        a.get_by_role("button",name="Activate protected storage").click()
+        a.wait_for_function("window.NBJBMemberService.readState().protectedArchive")
+        assert a.evaluate("(key)=>localStorage.getItem(key)",old_key)==original
+        assert a.evaluate("window.NBJBMemberService.listEntries().length")==75
+        assert a.evaluate("window.NBJBMemberService.recordToolEntry('One Stone',{title:'over limit'}).reason")=="capacity"
+        b=context.new_page()
+        b.goto(origin+"/first-seven-days.html",wait_until="domcontentloaded")
+        b.evaluate("sessionStorage.setItem('qa-fixture-user','fixture-mixed')")
+        b.add_script_tag(content=old_source)
+        a.bring_to_front()
+        assert a.evaluate("window.NBJBMemberService.prepareWrite()")
+        protected=a.evaluate("(key)=>localStorage.getItem(key)",new_key)
+        assert b.evaluate("window.NBJBMemberService.recordToolEntry('One Stone',{title:'legacy late save'}).ok")
+        assert a.evaluate("(key)=>localStorage.getItem(key)",new_key)==protected
+        assert a.evaluate("window.NBJBMemberService.listEntries().some(e=>e.id==='old-74')")
+        assert not b.evaluate("window.NBJBMemberService.listEntries().some(e=>e.id==='old-74')")
+        assert "legacy late save" in a.evaluate("window.NBJBMemberService.exportPreviousJson()")
+        assert a.evaluate("window.NBJBMemberService.removeEntry('old-0').ok")
+        target=a.evaluate("Date.now()+600")
+        for page,title in [(a,"protected late save"),(b,"second legacy save")]:
+            page.evaluate("""({title,target})=>{
+                window.__mixedResult=null;
+                setTimeout(()=>{window.__mixedResult=window.NBJBMemberService.recordToolEntry('One Stone',{title}).ok},Math.max(0,target-Date.now()));
+            }""",{"title":title,"target":target})
+        for page in (a,b):
+            page.wait_for_function("window.__mixedResult!==null")
+            assert page.evaluate("window.__mixedResult")
+        assert a.evaluate("window.NBJBMemberService.listEntries().some(e=>e.title==='protected late save')")
+        assert b.evaluate("window.NBJBMemberService.listEntries().some(e=>e.title==='second legacy save')")
+        assert not a.evaluate("window.NBJBMemberService.listEntries().some(e=>e.title==='second legacy save')")
+        print("PASS Trust Forged mixed-version capacity isolation, separate concurrent saves and recovery")
+        # An inaccessible protected record must not be treated as empty or copied.
+        before=a.evaluate("(key)=>localStorage.getItem(key)",new_key)
+        a.evaluate("""() => {
+            window.__qaBlockProtectedRead=true;
+            window.__qaCopies=0;
+            Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{window.__qaCopies++}}});
+        }""")
+        assert not a.evaluate("window.NBJBMemberService.readState().ok")
+        assert a.evaluate("""()=>{try{window.NBJBMemberService.exportJson();return false}catch(_){return true}}""")
+        a.locator("#member-work-search").fill("fictional")
+        assert "Unavailable" in a.locator("[data-work-total]").inner_text()
+        a.locator("#copy-member-work").click()
+        assert "not an empty archive" in a.locator("[data-member-status]").inner_text()
+        assert a.evaluate("window.__qaCopies")==0
+        a.evaluate("window.__qaBlockProtectedRead=false")
+        assert a.evaluate("(key)=>localStorage.getItem(key)",new_key)==before
+        ready(a,origin,"member-settings.html")
+        a.evaluate("""()=>{
+            window.__qaBlockProtectedRead=true;window.__qaCopies=0;
+            Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{window.__qaCopies++}}});
+        }""")
+        a.once("dialog",lambda dialog:dialog.accept())
+        a.locator("#export-member-data").click()
+        assert "not an empty archive" in a.locator("[data-member-status]").inner_text()
+        assert a.evaluate("window.__qaCopies")==0
+        a.evaluate("window.__qaBlockProtectedRead=false")
+        assert a.evaluate("(key)=>localStorage.getItem(key)",new_key)==before
+        print("PASS Trust Forged native read-failure, archive counts and both clipboard refusal paths")
+        # Legacy reset has no authority over the protected namespace.
+        assert b.evaluate("window.NBJBMemberService.reset()")
+        assert a.evaluate("(key)=>localStorage.getItem(key)",new_key)==before
+        print("PASS Trust Forged legacy reset cannot erase protected archive; no downgrade authorized")
+        a.evaluate("window.NBJBMemberStorageReadOnly=true")
+        assert not a.evaluate("window.NBJBMemberService.prepareWrite()")
+        assert a.evaluate("window.NBJBMemberService.readState().readOnly")
+        assert a.evaluate("window.NBJBMemberService.recordToolEntry('One Stone',{title:'paused'}).reason")=="read-only"
+        assert not a.evaluate("window.NBJBMemberService.reset()")
+        assert a.evaluate("JSON.parse(window.NBJBMemberService.exportJson()).activity.entries.length")==75
+        assert a.evaluate("(key)=>localStorage.getItem(key)",new_key)==before
+        print("PASS Trust Forged cooperating-client read-only recovery retains export and refuses mutation")
     finally:
         context.close()
 
@@ -259,6 +443,8 @@ if __name__ == "__main__":
     with local_server() as origin, sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=binary, args=["--no-sandbox"])
         try:
+            check_trust_forged_native_writer(browser, origin)
+            check_trust_forged_mixed_version(browser, origin)
             check_guest(browser, origin)
             check_skip(browser, origin)
             check_onboarding(browser, origin, mobile=False)

@@ -59,7 +59,7 @@
     }, { nextAction: controlText });
 
     if (!result.ok) {
-      setStatus('This browser could not save the reflection. Nothing was uploaded.', true);
+      setStatus(service.archiveSaveMessage?.(result) || 'This browser could not save the reflection. Nothing was uploaded.', true);
       return;
     }
 
@@ -105,7 +105,7 @@
     const result = service.setFocus(choice.value);
     if (!result.ok) {
       if (focusStatus) {
-        focusStatus.textContent = 'This device could not save your Path focus. Check browser storage and try again.';
+        focusStatus.textContent = service.archiveSaveMessage(result);
         focusStatus.dataset.state = 'error';
       }
       return;

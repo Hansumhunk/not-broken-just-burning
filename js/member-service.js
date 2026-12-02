@@ -95,19 +95,18 @@
     };
   }
 
-  function readRaw(key, strict = false) {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : null;
-    } catch (error) {
-      if (strict) throw error;
-      return null;
-    }
+  // Read-only recovery never persists a default or migrated snapshot.
+  // A mutation must start from a readable, account-bound snapshot.
+  const snapshots = new WeakMap();
+  const objectRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+  function decodeRecord(raw, label) {
+    const value = JSON.parse(raw);
+    if (!objectRecord(value)) throw new Error(label + ' cannot be read safely');
+    return value;
   }
 
-  function migrateLegacy(strict = false) {
-    const legacy = readRaw(scopedKey(LEGACY_KEY_BASE), strict);
-    if (!legacy) return null;
+  function migrateLegacy(legacy) {
     const data = defaults();
     data.profile.displayName = legacy.name || '';
     data.journey.focus = legacy.focus || '';
@@ -118,34 +117,68 @@
     return data;
   }
 
-  function load() {
-    const current = readRaw(scopedKey(KEY_BASE));
-    if (current) return merge(defaults(), current);
-    const migrated = migrateLegacy();
-    if (migrated) {
-      save(migrated);
-      return migrated;
+  function loadForArchiveMutation() {
+    const key = scopedKey(KEY_BASE);
+    const legacyKey = scopedKey(LEGACY_KEY_BASE);
+    const raw = localStorage.getItem(key);
+    let legacyRaw = null;
+    let data;
+    if (raw === null) {
+      legacyRaw = localStorage.getItem(legacyKey);
+      data = legacyRaw === null ? defaults() : migrateLegacy(decodeRecord(legacyRaw, 'Legacy member state'));
+    } else {
+      const current = decodeRecord(raw, 'Member state');
+      if (!Array.isArray(current.activity?.entries)) throw new Error('Saved archive cannot be read safely');
+      data = merge(defaults(), current);
     }
-    return defaults();
+    if (key !== scopedKey(KEY_BASE)) throw new Error('Member account changed');
+    snapshots.set(data, { key, legacyKey, raw, legacyRaw, before: JSON.parse(JSON.stringify(data)) });
+    return data;
   }
 
-  function save(data) {
+  function load() {
+    try { return loadForArchiveMutation(); }
+    catch (error) { return defaults(); } // Display fallback only; never write this snapshot.
+  }
+
+  function storageFailure(error, data) {
+    return { ok: false, reason: 'storage', error, data };
+  }
+
+  function save(data, source = data) {
+    const snapshot = snapshots.get(source);
+    if (!snapshot) return { ok: false, reason: 'conflict', error: new Error('No readable member snapshot') };
     const normalized = merge(defaults(), data);
     normalized.journey.updatedAt = Date.now();
     try {
-      localStorage.setItem(scopedKey(KEY_BASE), JSON.stringify(normalized));
+      // Detect changed snapshots and account switches. This is NOT an atomic
+      // cross-tab lock; coordinated writes remain a separate acceptance gate.
+      if (snapshot.key !== scopedKey(KEY_BASE) ||
+          localStorage.getItem(snapshot.key) !== snapshot.raw ||
+          (snapshot.raw === null && localStorage.getItem(snapshot.legacyKey) !== snapshot.legacyRaw)) {
+        return { ok: false, reason: 'conflict', data: snapshot.before };
+      }
+      localStorage.setItem(snapshot.key, JSON.stringify(normalized));
       return { ok: true, data: normalized };
     } catch (error) {
-      return { ok: false, data: normalized, error };
+      return storageFailure(error, snapshot.before);
     }
   }
 
+  function guardedMutation(fn) {
+    return (...args) => {
+      try { return fn(...args); }
+      catch (error) { return storageFailure(error); }
+    };
+  }
+
   function update(patch) {
-    return save(merge(load(), patch));
+    const current = loadForArchiveMutation();
+    return save(merge(current, patch), current);
   }
 
   function setFocus(focus) {
-    const data = load();
+    const data = loadForArchiveMutation();
     data.journey.focus = stages.includes(focus) ? focus : '';
     if (data.journey.focus && data.journey.progress[data.journey.focus] === 'not-started') {
       data.journey.progress[data.journey.focus] = 'in-progress';
@@ -155,13 +188,13 @@
 
   function setStageProgress(stage, state) {
     const allowed = ['not-started', 'in-progress', 'practicing'];
-    const data = load();
+    const data = loadForArchiveMutation();
     if (stages.includes(stage) && allowed.includes(state)) data.journey.progress[stage] = state;
     return save(data);
   }
 
   function noteTool(tool) {
-    const data = load();
+    const data = loadForArchiveMutation();
     data.journey.lastTool = tool || '';
     data.journey.lastVisited = tool ? Date.now() : data.journey.lastVisited;
     return save(data);
@@ -184,17 +217,6 @@
       followUpStatus,
       followUpNote: String(meta.followUpNote || '').trim().slice(0, 1200)
     };
-  }
-
-  // Archive writes must not treat a failed read as an empty archive.
-  function loadForArchiveMutation() {
-    const raw = localStorage.getItem(scopedKey(KEY_BASE));
-    if (raw === null) return migrateLegacy(true) || defaults();
-    const current = JSON.parse(raw);
-    if (!current || typeof current !== 'object' || !Array.isArray(current.activity?.entries)) {
-      throw new Error('Saved archive cannot be read safely');
-    }
-    return merge(defaults(), current);
   }
 
   function archiveSaveMessage(result) {
@@ -233,8 +255,8 @@
     // next Dashboard action in one verified device-local write.
     const firstAction = tool === 'Start Here' ? String(options?.nextAction || '').trim().slice(0, 500) : '';
     if (firstAction) data.journey.nextAction = firstAction;
-    const result = save(data);
-    return result.ok ? { ...result, entry } : { ...result, data: previous, reason: 'storage' };
+    const result = save(data, previous);
+    return result.ok ? { ...result, entry } : { ...result, data: previous, reason: result.reason || 'storage' };
   }
 
   function listEntries(tool = '') {
@@ -243,7 +265,7 @@
   }
 
   function updateEntry(id, patch = {}) {
-    const data = load();
+    const data = loadForArchiveMutation();
     const index = (data.activity.entries || []).findIndex((entry) => entry.id === id);
     if (index < 0) return { ok: false, data, error: new Error('Entry not found') };
     const current = data.activity.entries[index];
@@ -259,7 +281,7 @@
   }
 
   function updateEntryMeta(id, metaPatch = {}) {
-    const data = load();
+    const data = loadForArchiveMutation();
     const index = (data.activity.entries || []).findIndex((entry) => entry.id === id);
     if (index < 0) return { ok: false, data, error: new Error('Entry not found') };
     const current = data.activity.entries[index];
@@ -281,7 +303,7 @@
   }
 
   function setPatternLens(patch = {}) {
-    const data = load();
+    const data = loadForArchiveMutation();
     const current = data.review.patternLens || defaults().review.patternLens;
     const entryRelations = { ...(current.entryRelations || {}) };
     if (patch.entryRelations && typeof patch.entryRelations === 'object') {
@@ -301,7 +323,7 @@
   }
 
   function setPatternLensRelation(entryId, relation) {
-    const data = load();
+    const data = loadForArchiveMutation();
     if (!(data.activity.entries || []).some((entry) => entry.id === entryId)) {
       return { ok: false, data, error: new Error('Entry not found') };
     }
@@ -318,7 +340,7 @@
   }
 
   function clearPatternLens() {
-    const data = load();
+    const data = loadForArchiveMutation();
     data.review.patternLens = defaults().review.patternLens;
     return save(data);
   }
@@ -326,7 +348,7 @@
   function savePeriodicReview(days, takeaway, nextAction) {
     const allowed = [7, 30, 90];
     const period = allowed.includes(Number(days)) ? Number(days) : 30;
-    const data = load();
+    const data = loadForArchiveMutation();
     data.review.periodic[String(period)] = {
       takeaway: String(takeaway || '').trim().slice(0, 1600),
       nextAction: String(nextAction || '').trim().slice(0, 600),
@@ -350,12 +372,12 @@
     data.review.patternLens.entryRelations = { ...previous.review.patternLens.entryRelations };
     data.activity.entries = (data.activity.entries || []).filter((entry) => entry.id !== id);
     if (data.review.patternLens?.entryRelations) delete data.review.patternLens.entryRelations[id];
-    const result = save(data);
-    return result.ok ? result : { ...result, data: previous, reason: 'storage' };
+    const result = save(data, previous);
+    return result.ok ? result : { ...result, data: previous, reason: result.reason || 'storage' };
   }
 
   function clearActivity() {
-    const data = load();
+    const data = loadForArchiveMutation();
     data.activity.entries = [];
     if (data.review.patternLens) data.review.patternLens.entryRelations = {};
     return save(data);
@@ -390,21 +412,21 @@
     defaults,
     load,
     save,
-    update,
-    setFocus,
-    setStageProgress,
-    noteTool,
+    update: guardedMutation(update),
+    setFocus: guardedMutation(setFocus),
+    setStageProgress: guardedMutation(setStageProgress),
+    noteTool: guardedMutation(noteTool),
     recordToolEntry,
     listEntries,
-    updateEntry,
-    updateEntryMeta,
-    setPatternLens,
-    setPatternLensRelation,
-    clearPatternLens,
-    savePeriodicReview,
+    updateEntry: guardedMutation(updateEntry),
+    updateEntryMeta: guardedMutation(updateEntryMeta),
+    setPatternLens: guardedMutation(setPatternLens),
+    setPatternLensRelation: guardedMutation(setPatternLensRelation),
+    clearPatternLens: guardedMutation(clearPatternLens),
+    savePeriodicReview: guardedMutation(savePeriodicReview),
     getPeriodicReview,
     removeEntry,
-    clearActivity,
+    clearActivity: guardedMutation(clearActivity),
     reset,
     exportJson
   };

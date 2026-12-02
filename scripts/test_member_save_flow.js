@@ -173,24 +173,75 @@ test('a failed handoff bound to account A must never be restored or archived und
   assert.match(other.status.textContent, /another sign-in/);
 });
 
-test('actual local My Work service scopes reading, updates, exports and resets by identity', () => {
+test('actual local My Work service scopes reading, updates, exports and resets by identity', async () => {
   const storage = new Map();
   const auth = { user: { id: 'account-A' } };
-  const window = { NBJBAuth: auth };
-  const localStorage = { getItem: k => storage.get(k) || null, setItem: (k,v) => storage.set(k,v), removeItem: k => storage.delete(k) };
+  const window = { NBJBAuth: auth, navigator: { locks: { request: async (key, options, callback) => callback({ name: key }) } } };
+  const localStorage = { getItem: k => storage.get(k) || null, setItem: (k,v) => storage.set(k,v), removeItem: k => storage.delete(k), get length(){return storage.size;}, key:i=>Array.from(storage.keys())[i] };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../js/member-service.js'),'utf8'), { window, localStorage, Date, Math });
   const svc=window.NBJBMemberService;
+  assert.equal(await svc.prepareWrite(), true);
   const a=svc.recordToolEntry('One Stone',{title:'synthetic A',summary:'private A',data:{now:'private A'}}).entry;
   assert.equal(svc.listEntries().length,1);
   auth.user={id:'account-B'};
+  assert.equal(await svc.prepareWrite(), true);
   assert.equal(svc.listEntries().length,0);
   assert.equal(svc.updateEntry(a.id,{summary:'overwrite'}).ok,false);
   assert.ok(!svc.exportJson().includes('private A'));
-  svc.recordToolEntry('One Stone',{title:'synthetic B',summary:'private B'});
-  svc.reset();
+  assert.equal(svc.recordToolEntry('One Stone',{title:'synthetic B',summary:'private B'}).ok, true);
+  assert.equal(svc.reset(), true);
   auth.user=null;
   assert.equal(svc.listEntries().length,0);
   auth.user={id:'account-A'};
   assert.equal(svc.listEntries()[0].summary,'private A');
   assert.ok(!svc.exportJson().includes('private B'));
+});
+
+test('Trust Forged: shared synthetic lock scheduler rejects competing archive writers', async () => {
+  const source = fs.readFileSync(path.join(__dirname,'../js/member-service.js'),'utf8');
+  const storage = new Map(), held = new Set();
+  let beforeWrite = null;
+  const locks = { request: (key, options, callback) => Promise.resolve().then(async () => {
+    assert.equal(options.mode, 'exclusive'); assert.equal(options.ifAvailable, true);
+    if (held.has(key)) return callback(null);
+    held.add(key);
+    try { return await callback({ name: key }); } finally { held.delete(key); }
+  }) };
+  const key = 'nbjb.member.v2.fixture';
+  function tab(intercept) {
+    const events = {};
+    const document = { visibilityState: 'visible', addEventListener: (n, fn) => { events[n] = fn; } };
+    const window = { NBJBAuth: { user: { id: 'fixture' } }, navigator: { locks }, document,
+      addEventListener: (n, fn) => { events[n] = fn; } };
+    const localStorage = {
+      getItem: k => storage.get(k) ?? null,
+      setItem: (k,v) => { if (intercept && beforeWrite) { const fn=beforeWrite; beforeWrite=null; fn(); } storage.set(k,v); },
+      removeItem: k => storage.delete(k)
+    };
+    vm.runInNewContext(source,{window,localStorage,Date,Math});
+    return { service:window.NBJBMemberService, hide:()=>{document.visibilityState='hidden';events.visibilitychange();} };
+  }
+  const a=tab(true), b=tab(false);
+  assert.equal(await a.service.prepareWrite(),true);
+  assert.equal(await b.service.prepareWrite(),false);
+  for (const count of [2,74]) {
+    const seed=a.service.defaults();
+    seed.activity.entries=Array.from({length:count},(_,i)=>({id:'entry-'+i,title:'fictional '+i}));
+    storage.set(key,JSON.stringify(seed));
+    let competing;
+    beforeWrite=()=>{competing=b.service.recordToolEntry('One Stone',{title:'B'});};
+    assert.equal(a.service.recordToolEntry('One Stone',{title:'A'}).ok,true);
+    assert.equal(competing.ok,false);assert.equal(competing.reason,'coordination');
+    const saved=JSON.parse(storage.get(key));
+    assert.equal(saved.activity.entries.length,count+1);
+    assert.equal(saved.activity.entries[0].title,'A');
+    assert.equal(saved.activity.entries.slice(1).every((entry,i)=>entry.id===seed.activity.entries[i].id),true);
+  }
+  a.hide();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(await b.service.prepareWrite(),true);
+  assert.equal(b.service.recordToolEntry('One Stone',{title:'capacity refusal'}).reason,'capacity');
+  assert.equal(b.service.removeEntry('entry-0').ok,true);
+  assert.equal(b.service.recordToolEntry('One Stone',{title:'retry'}).ok,true);
+  b.hide();
 });

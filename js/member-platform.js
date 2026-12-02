@@ -597,7 +597,7 @@
   document.querySelector('#member-work-filter')?.addEventListener('change', renderMyWork);
 
   document.querySelector('#clear-member-activity')?.addEventListener('click', () => {
-    if (!window.confirm('Clear saved member tool history from this device? Your profile and Path progress will remain.')) return;
+    if (!window.confirm('Clear saved tool history from the active archive? Profile and Path progress remain. Previous-version recovery data is separate.')) return;
     const result = service.clearActivity();
     status(result.ok ? 'Saved tool history cleared from this device.' : service.archiveSaveMessage(result));
     renderProgressHistory();
@@ -617,7 +617,7 @@
 
     const deleteButton = event.target.closest('[data-delete-entry]');
     if (!deleteButton) return;
-    if (!window.confirm('Remove this saved reflection from member history on this device?')) return;
+    if (!window.confirm('Remove this saved reflection from the active archive? Any retained previous-version recovery record is separate and is not edited by this action.')) return;
     const result = service.removeEntry(deleteButton.dataset.deleteEntry || '');
     if (!result.ok) return status('Could not remove this reflection. Keep or copy any draft, close other NBJB tabs if needed, and retry.');
     renderProgressHistory();
@@ -626,7 +626,7 @@
   });
 
   document.querySelector('#clear-member-device')?.addEventListener('click', () => {
-    if (!window.confirm('Clear the Flamewalker profile, progress, and saved member history stored on this device? This cannot be undone here.')) return;
+    if (!window.confirm('Clear the current account profile, progress, saved member history and retained previous-version recovery records from this device? This cannot be undone here.')) return;
     const cleared = service.reset();
     status(cleared ? 'Member data cleared from this device.' : 'Your browser blocked clearing local data.');
     if (cleared) window.setTimeout(() => { window.location.href = 'member-onboarding.html'; }, 500);
@@ -682,11 +682,12 @@
         }
       });
     }
-    archiveNotice.hidden = read.ok && !read.requiresActivation && !recoveryPage;
+    archiveNotice.hidden = read.ok && !read.requiresActivation && !read.readOnly && !recoveryPage;
     archiveNoticeText.textContent = !read.ok ? service.archiveReadMessage() :
+      read.readOnly ? 'Protected storage is in read-only recovery mode. Copy saved work if needed; new saves, edits and deletion are paused. Keep or copy your drafts.' :
       read.requiresActivation ? 'Existing saved work is readable. To protect new saves from obsolete NBJB tabs, keep or copy your draft, close other NBJB tabs and activate protected storage. This copies existing work without deleting the old record.' :
-      'Saved work remains on this device. Obsolete tabs may still change previous-version data; close them before continuing. If you used an old tab after activating protection, copy the previous-version recovery data separately. Nothing is merged automatically.';
-    activateArchiveButton.hidden = !read.ok || !read.requiresActivation;
+      'Saved work remains on this device. Obsolete tabs may still change previous-version data; close them before continuing. If you used an old tab after activating protection, copy the previous-version recovery data separately. Nothing is merged automatically. Removing an active entry does not erase a retained previous-version copy; Clear Member Data removes both records.';
+    activateArchiveButton.hidden = !read.ok || !read.requiresActivation || read.readOnly;
     previousArchiveButton.hidden = !recoveryPage && !read.requiresActivation;
   }
 

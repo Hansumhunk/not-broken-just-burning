@@ -116,8 +116,13 @@
     }
   }
 
+  // Optional release-controlled, read-only recovery mode. It is not a remote
+  // kill switch for scripts already running in other documents.
+  const recoveryReadOnly = () => window.NBJBMemberStorageReadOnly === true;
+
   function prepareWrite() {
     const key = scopedKey(KEY_BASE);
+    if (recoveryReadOnly()) { releaseWriter(); return Promise.resolve(false); }
     if (window.document?.visibilityState === 'hidden' || !window.navigator?.locks?.request) {
       releaseWriter();
       return Promise.resolve(false);
@@ -154,6 +159,7 @@
   }
 
   function writerReady(key = scopedKey(KEY_BASE)) {
+    if (recoveryReadOnly()) { releaseWriter(); return false; }
     if (writer?.active && writer.key === key &&
         key === scopedKey(KEY_BASE) && window.document?.visibilityState !== 'hidden' && !writing) return true;
     // Acquisition is asynchronous; a caller must retry instead of pretending
@@ -232,7 +238,7 @@
     try {
       const data = loadForArchiveMutation();
       const snapshot = snapshots.get(data);
-      return { ok: true, data, requiresActivation: snapshot.requiresActivation, protectedArchive: snapshot.raw !== null };
+      return { ok: true, data, requiresActivation: snapshot.requiresActivation, protectedArchive: snapshot.raw !== null, readOnly: recoveryReadOnly() };
     } catch (error) {
       return storageFailure(error);
     }
@@ -272,6 +278,7 @@
   function persist(data, source, allowActivation) {
     const snapshot = snapshots.get(source);
     if (!snapshot) return { ok: false, reason: 'conflict', error: new Error('No readable member snapshot') };
+    if (recoveryReadOnly()) return { ok: false, reason: 'read-only', data: snapshot.before };
     if (snapshot.requiresActivation && !allowActivation) return { ok: false, reason: 'upgrade', data: snapshot.before };
     if (!writerReady(snapshot.key)) return coordinationFailure(snapshot.before);
     const normalized = merge(defaults(), data);
@@ -350,6 +357,7 @@
   }
 
   function archiveSaveMessage(result) {
+    if (result?.reason === 'read-only') return 'Protected storage is in read-only recovery mode. Your saved work can be copied, but changes are paused. Keep or copy your draft.';
     if (result?.reason === 'upgrade') return 'Your older saved work is available for reading. Copy or keep your draft, close older NBJB tabs, and use Activate protected storage before saving again.';
     if (result?.reason === 'coordination') {
       return 'Saving is unavailable in this tab. Keep or copy your draft, close other NBJB tabs or return to the active tab, and try again. A browser supporting secure Web Locks is required for safe saving.';

@@ -245,3 +245,41 @@ test('Trust Forged: shared synthetic lock scheduler rejects competing archive wr
   assert.equal(b.service.recordToolEntry('One Stone',{title:'retry'}).ok,true);
   b.hide();
 });
+
+test('Trust Forged: explicit legacy copy, read-error refusal and recovery mode preserve both records', async () => {
+  const source=fs.readFileSync(path.join(__dirname,'../js/member-service.js'),'utf8');
+  const map=new Map();let badRead=false;
+  const key='nbjb.member.v3.fixture', previous='nbjb.member.v2.fixture';
+  const window={NBJBAuth:{user:{id:'fixture'}},navigator:{locks:{request:async (name,options,cb)=>cb({name})}}};
+  const localStorage={getItem:k=>{if(badRead&&k===key)throw Error('unavailable');return map.get(k)??null},
+    setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k),get length(){return map.size},key:i=>[...map.keys()][i]};
+  vm.runInNewContext(source,{window,localStorage,Date,Math});
+  const service=window.NBJBMemberService;
+  assert.equal(await service.prepareWrite(),true);
+  const seed=service.defaults();seed.activity.entries=[{id:'old-entry',title:'fictional'}];
+  const original=JSON.stringify(seed);map.set(previous,original);
+  assert.equal(service.readState().requiresActivation,true);
+  assert.equal(service.setFocus('Fire Reclamation').reason,'upgrade');
+  assert.equal(map.has(key),false);
+  assert.equal(service.activateProtectedArchive().ok,true);
+  assert.equal(map.get(previous),original);
+  assert.equal(service.recordToolEntry('One Stone',{title:'new fictional'}).ok,true);
+  const protectedBytes=map.get(key);
+  map.set(previous,JSON.stringify(service.defaults()));
+  assert.equal(map.get(key),protectedBytes);
+  badRead=true;
+  assert.equal(service.readState().ok,false);
+  assert.throws(()=>service.exportJson());
+  assert.equal(service.setFocus('Fire Reclamation').ok,false);
+  assert.equal(map.get(key),protectedBytes);
+  badRead=false;
+  window.NBJBMemberStorageReadOnly=true;
+  assert.equal(await service.prepareWrite(),false);
+  assert.equal(service.readState().readOnly,true);
+  assert.equal(service.recordToolEntry('One Stone',{title:'paused'}).reason,'read-only');
+  assert.equal(service.removeEntry('old-entry').ok,false);
+  assert.equal(service.reset(),false);
+  assert.equal(JSON.parse(service.exportJson()).activity.entries.length,2);
+  assert.equal(map.get(key),protectedBytes);
+  assert.equal(JSON.parse(service.exportPreviousJson()).previous,map.get(previous));
+});

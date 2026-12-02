@@ -426,6 +426,14 @@ def check_trust_forged_mixed_version(browser, origin):
         assert b.evaluate("window.NBJBMemberService.reset()")
         assert a.evaluate("(key)=>localStorage.getItem(key)",new_key)==before
         print("PASS Trust Forged legacy reset cannot erase protected archive; no downgrade authorized")
+        a.evaluate("window.NBJBMemberStorageReadOnly=true")
+        assert not a.evaluate("window.NBJBMemberService.prepareWrite()")
+        assert a.evaluate("window.NBJBMemberService.readState().readOnly")
+        assert a.evaluate("window.NBJBMemberService.recordToolEntry('One Stone',{title:'paused'}).reason")=="read-only"
+        assert not a.evaluate("window.NBJBMemberService.reset()")
+        assert a.evaluate("JSON.parse(window.NBJBMemberService.exportJson()).activity.entries.length")==75
+        assert a.evaluate("(key)=>localStorage.getItem(key)",new_key)==before
+        print("PASS Trust Forged cooperating-client read-only recovery retains export and refuses mutation")
     finally:
         context.close()
 

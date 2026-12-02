@@ -511,22 +511,22 @@
       const takeaway = document.querySelector('#review-takeaway')?.value.trim() || '';
       const nextAction = document.querySelector('#review-next-action')?.value.trim() || '';
       const result = service.savePeriodicReview(activeReviewDays, takeaway, nextAction);
-      status(result.ok ? `${activeReviewDays}-day review takeaway saved on this device.` : 'Your browser blocked saving review notes.');
-      renderReview(activeReviewDays);
+      status(result.ok ? `${activeReviewDays}-day review takeaway saved on this device.` : service.archiveSaveMessage(result));
+      if (result.ok) renderReview(activeReviewDays);
     });
     document.querySelector('#save-pattern-lens')?.addEventListener('click', () => {
       const statement = document.querySelector('#pattern-lens-statement')?.value.trim() || '';
       const hypothesis = document.querySelector('#pattern-lens-hypothesis')?.value.trim() || '';
       if (!statement) return status('Write the pattern you want to examine before saving a Pattern Lens.');
       const result = service.setPatternLens({ statement, hypothesis });
-      status(result.ok ? 'Pattern Lens saved on this device.' : 'Your browser blocked saving the Pattern Lens.');
-      renderPatternLens();
+      status(result.ok ? 'Pattern Lens saved on this device.' : service.archiveSaveMessage(result));
+      if (result.ok) renderPatternLens();
     });
     document.querySelector('#clear-pattern-lens')?.addEventListener('click', () => {
       if (!window.confirm('Clear this Pattern Lens and its entry classifications from this device? Saved My Work entries will remain.')) return;
       const result = service.clearPatternLens();
-      status(result.ok ? 'Pattern Lens cleared. Saved work remains.' : 'Your browser blocked clearing the Pattern Lens.');
-      renderPatternLens();
+      status(result.ok ? 'Pattern Lens cleared. Saved work remains.' : service.archiveSaveMessage(result));
+      if (result.ok) renderPatternLens();
     });
     renderReview(30);
     renderPatternLens();
@@ -547,8 +547,8 @@
     const relation = event.target.closest('[data-lens-relation]');
     if (relation) {
       const result = service.setPatternLensRelation(relation.dataset.lensRelation || '', relation.value);
-      status(result.ok ? 'Pattern Lens classification updated.' : 'That saved entry could not be updated.');
-      renderPatternLens();
+      status(result.ok ? 'Pattern Lens classification updated.' : service.archiveSaveMessage(result));
+      if (result.ok) renderPatternLens();
     }
   });
 
@@ -569,8 +569,8 @@
         followUpStatus: editor.querySelector('[data-edit-follow-up]')?.value || '',
         followUpNote: editor.querySelector('[data-edit-follow-up-note]')?.value.trim() || ''
       });
-      status(result.ok ? 'Saved comparison context updated.' : 'That saved entry could not be updated.');
-      renderWork();
+      status(result.ok ? 'Saved comparison context updated.' : service.archiveSaveMessage(result));
+      if (result.ok) renderWork();
       return;
     }
 

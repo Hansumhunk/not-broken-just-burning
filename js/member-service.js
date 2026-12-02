@@ -372,6 +372,7 @@
     let previous;
     try { previous = loadForArchiveMutation(); }
     catch (error) { return { ok: false, reason: 'storage', error }; }
+    if (recoveryReadOnly()) return { ok: false, reason: 'read-only', data: previous };
     if (previous.activity.entries.length >= MAX_ACTIVITY_ENTRIES) {
       return { ok: false, reason: 'capacity', data: previous };
     }

@@ -1249,7 +1249,7 @@
     });
     resultNode.textContent = saved.ok
       ? 'Saved to My Work on this device.' + (clipped.length < body.length ? ' Only the first 2,400 characters were saved; use Copy for the full answer.' : ' You can find it from the Hub.')
-      : 'This device could not save the reflection. Use Copy to keep it privately.';
+      : (service.archiveSaveMessage?.(saved) || 'This device could not save the reflection. Use Copy to keep it privately.');
   }
   function saveFinalReflectionJournal(entry, resultNode) {
     // Separate journal identity and accurate partial-answer count. Only the
@@ -1283,7 +1283,7 @@
     });
     resultNode.textContent = saved.ok
       ? 'Saved ' + answered + ' answers as one journal entry in My Work on this device. You can open it below.'
-      : 'Your device could not save this journal. Use Copy My Journal to keep the complete entry.';
+      : (service.archiveSaveMessage?.(saved) || 'Your device could not save this journal. Use Copy My Journal to keep the complete entry.');
     return Boolean(saved.ok);
   }
   function saveCompleteWorksheetToWork(text, context, resultNode) {
@@ -1309,7 +1309,7 @@
     });
     resultNode.textContent = saved.ok
       ? 'The entire worksheet was saved as ONE document in My Work on this device. No answers were uploaded.'
-      : 'The browser could not save the full worksheet. Copy it now to keep every answer.';
+      : (service.archiveSaveMessage?.(saved) || 'The browser could not save the full worksheet. Copy it now to keep every answer.');
   }
 
   // This worksheet is optional, in-browser work. Reading and navigation never

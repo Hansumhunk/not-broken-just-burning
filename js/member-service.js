@@ -1,5 +1,7 @@
 (() => {
-  const KEY_BASE = 'nbjb.member.v2';
+  // v3 is an isolated storage namespace, not a destructive schema migration.
+  const KEY_BASE = 'nbjb.member.v3';
+  const PREVIOUS_KEY_BASE = 'nbjb.member.v2';
   const LEGACY_KEY_BASE = 'nbjb.member.v1';
 
   function currentUserId() {
@@ -199,27 +201,53 @@
 
   function loadForArchiveMutation() {
     const key = scopedKey(KEY_BASE);
+    const previousKey = scopedKey(PREVIOUS_KEY_BASE);
     const legacyKey = scopedKey(LEGACY_KEY_BASE);
     const raw = localStorage.getItem(key);
+    let previousRaw = null;
     let legacyRaw = null;
     let data;
     if (raw === null) {
-      legacyRaw = localStorage.getItem(legacyKey);
-      data = legacyRaw === null ? defaults() : migrateLegacy(decodeRecord(legacyRaw, 'Legacy member state'));
+      previousRaw = localStorage.getItem(previousKey);
+      if (previousRaw !== null) {
+        const previous = decodeRecord(previousRaw, 'Previous member state');
+        if (!Array.isArray(previous.activity?.entries)) throw new Error('Previous archive cannot be read safely');
+        data = merge(defaults(), previous);
+      } else {
+        legacyRaw = localStorage.getItem(legacyKey);
+        data = legacyRaw === null ? defaults() : migrateLegacy(decodeRecord(legacyRaw, 'Legacy member state'));
+      }
     } else {
       const current = decodeRecord(raw, 'Member state');
       if (!Array.isArray(current.activity?.entries)) throw new Error('Saved archive cannot be read safely');
       data = merge(defaults(), current);
     }
     if (key !== scopedKey(KEY_BASE)) throw new Error('Member account changed');
-    snapshots.set(data, { key, legacyKey, raw, legacyRaw, before: JSON.parse(JSON.stringify(data)) });
+    const requiresActivation = raw === null && (previousRaw !== null || legacyRaw !== null);
+    snapshots.set(data, { key, previousKey, legacyKey, raw, previousRaw, legacyRaw, requiresActivation, before: JSON.parse(JSON.stringify(data)) });
     return data;
+  }
+
+  function readState() {
+    try {
+      const data = loadForArchiveMutation();
+      const snapshot = snapshots.get(data);
+      return { ok: true, data, requiresActivation: snapshot.requiresActivation, protectedArchive: snapshot.raw !== null };
+    } catch (error) {
+      return storageFailure(error);
+    }
   }
 
   function load() {
     void prepareWrite();
-    try { return loadForArchiveMutation(); }
-    catch (error) { return defaults(); } // Display fallback only; never write this snapshot.
+    const result = readState();
+    // Keep existing read-only display callers compatible; the flag is never
+    // serialized or accepted by save(). Archive UI must distinguish failure.
+    return result.ok ? result.data : { ...defaults(), storageUnavailable: true };
+  }
+
+  function archiveReadMessage() {
+    return 'Saved work is temporarily unavailable. This is not an empty archive. Keep or copy any unsaved draft, check browser storage, and retry. Do not clear browser data to fix this.';
   }
 
   function storageFailure(error, data) {
@@ -227,8 +255,24 @@
   }
 
   function save(data, source = data) {
+    return persist(data, source, false);
+  }
+
+  function activateProtectedArchive() {
+    if (!currentUserId()) return coordinationFailure();
+    try {
+      const data = loadForArchiveMutation();
+      const snapshot = snapshots.get(data);
+      if (!snapshot.requiresActivation) return { ok: true, data, alreadyActive: true };
+      // This is an explicit user-authorized copy, never a background migration.
+      return persist(data, data, true);
+    } catch (error) { return storageFailure(error); }
+  }
+
+  function persist(data, source, allowActivation) {
     const snapshot = snapshots.get(source);
     if (!snapshot) return { ok: false, reason: 'conflict', error: new Error('No readable member snapshot') };
+    if (snapshot.requiresActivation && !allowActivation) return { ok: false, reason: 'upgrade', data: snapshot.before };
     if (!writerReady(snapshot.key)) return coordinationFailure(snapshot.before);
     const normalized = merge(defaults(), data);
     normalized.journey.updatedAt = Date.now();
@@ -238,7 +282,8 @@
       // raw comparison additionally rejects stale public save snapshots.
       if (snapshot.key !== scopedKey(KEY_BASE) ||
           localStorage.getItem(snapshot.key) !== snapshot.raw ||
-          (snapshot.raw === null && localStorage.getItem(snapshot.legacyKey) !== snapshot.legacyRaw)) {
+          (snapshot.raw === null && (localStorage.getItem(snapshot.previousKey) !== snapshot.previousRaw ||
+            (snapshot.previousRaw === null && localStorage.getItem(snapshot.legacyKey) !== snapshot.legacyRaw)))) {
         return { ok: false, reason: 'conflict', data: snapshot.before };
       }
       localStorage.setItem(snapshot.key, JSON.stringify(normalized));
@@ -305,6 +350,7 @@
   }
 
   function archiveSaveMessage(result) {
+    if (result?.reason === 'upgrade') return 'Your older saved work is available for reading. Copy or keep your draft, close older NBJB tabs, and use Activate protected storage before saving again.';
     if (result?.reason === 'coordination') {
       return 'Saving is unavailable in this tab. Keep or copy your draft, close other NBJB tabs or return to the active tab, and try again. A browser supporting secure Web Locks is required for safe saving.';
     }
@@ -478,7 +524,7 @@
     writing = true;
     try {
       // Collect first: removing storage entries shifts the numeric key index.
-      const exact = new Set([scopedKey(KEY_BASE), scopedKey(LEGACY_KEY_BASE),
+      const exact = new Set([scopedKey(KEY_BASE), scopedKey(PREVIOUS_KEY_BASE), scopedKey(LEGACY_KEY_BASE),
         'nbjb.plus.lesson-progress.v1.' + id, 'nbjb.plus.last-learning.v1.' + id]);
       const prefixes = ['nbjb.plus.reading-position.v1.' + id + '.', 'nbjb.plus.editorial-review.v1.' + id + '.'];
       const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
@@ -493,7 +539,20 @@
   }
 
   function exportJson() {
-    return JSON.stringify(load(), null, 2);
+    // Never export a fabricated default when the current record is unreadable.
+    return JSON.stringify(loadForArchiveMutation(), null, 2);
+  }
+
+  function exportPreviousJson() {
+    if (!currentUserId()) throw new Error('Member account required');
+    const previousKey = scopedKey(PREVIOUS_KEY_BASE);
+    const legacyKey = scopedKey(LEGACY_KEY_BASE);
+    const previous = localStorage.getItem(previousKey);
+    const legacy = localStorage.getItem(legacyKey);
+    if (previousKey !== scopedKey(PREVIOUS_KEY_BASE)) throw new Error('Member account changed');
+    if (previous === null && legacy === null) return null;
+    // Recovery copy includes raw old records even if malformed; no implicit merge.
+    return JSON.stringify({ format: 'nbjb.previous-local-recovery.v1', previous, legacy }, null, 2);
   }
 
   window.NBJBMemberService = {
@@ -501,6 +560,10 @@
     stages,
     MAX_ACTIVITY_ENTRIES,
     archiveSaveMessage,
+    archiveReadMessage,
+    readState,
+    activateProtectedArchive,
+    exportPreviousJson,
     prepareWrite,
     defaults,
     load,

@@ -272,13 +272,13 @@
   const status=byId('path-stage-result');
   stateSelect.addEventListener('change',()=>{
     const result=service.setStageProgress(chapter.name,stateSelect.value);
-    status.textContent=result.ok?'Practice status updated on this device.':'Your browser blocked saving the practice status.';
-    refreshFocus();
+    status.textContent=result.ok?'Practice status updated on this device.':service.archiveSaveMessage(result);
+    if (result.ok) refreshFocus();
   });
   focusButton.addEventListener('click',()=>{
     const result=service.setFocus(chapter.name);
-    status.textContent=result.ok?'This stage is now your current focus on the Dashboard.':'Your browser blocked saving the current focus.';
-    refreshFocus();
+    status.textContent=result.ok?'This stage is now your current focus on the Dashboard.':service.archiveSaveMessage(result);
+    if (result.ok) refreshFocus();
   });
   function answers(){
     return fields.map(({item,textarea},index)=>({

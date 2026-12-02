@@ -105,7 +105,7 @@
     const result = service.setFocus(choice.value);
     if (!result.ok) {
       if (focusStatus) {
-        focusStatus.textContent = 'This device could not save your Path focus. Check browser storage and try again.';
+        focusStatus.textContent = service.archiveSaveMessage(result);
         focusStatus.dataset.state = 'error';
       }
       return;

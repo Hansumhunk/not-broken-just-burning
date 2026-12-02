@@ -234,7 +234,14 @@
 
   function renderWork() {
     if (page !== 'work') return;
-    const allEntries = service.listEntries();
+    const read = service.readState?.();
+    if (read && !read.ok) {
+      const list = document.querySelector('#member-work-list');
+      if (list) list.textContent = service.archiveReadMessage();
+      status(service.archiveReadMessage());
+      return;
+    }
+    const allEntries = read ? read.data.activity.entries : service.listEntries();
     refreshThemeFilter(allEntries);
 
     const search = (document.querySelector('#member-work-search')?.value || '').trim().toLowerCase();
@@ -391,7 +398,14 @@
     if (page !== 'progress') return;
     activeReviewDays = days;
     const cutoff = Date.now() - (days * 24 * 60 * 60 * 1000);
-    const entries = service.listEntries().filter((entry) => Number(entry.createdAt || 0) >= cutoff);
+    const read = service.readState?.();
+    if (read && !read.ok) {
+      const count = document.querySelector('[data-review-count]');
+      if (count) count.textContent = 'Unavailable';
+      status(service.archiveReadMessage());
+      return;
+    }
+    const entries = (read ? read.data.activity.entries : service.listEntries()).filter((entry) => Number(entry.createdAt || 0) >= cutoff);
     const themes = countBy(entries.flatMap((entry) => metaFor(entry).themes));
     const outcomes = countBy(entries.map((entry) => metaFor(entry).outcome).filter(Boolean)).map(([key, count]) => [outcomeLabels[key] || key, count]);
     const tools = countBy(entries.map((entry) => entry.tool));
@@ -426,7 +440,7 @@
     }
     set('[data-review-prompt]', prompt);
 
-    const saved = service.getPeriodicReview(days);
+    const saved = read ? read.data.review.periodic?.[String(days)] || {} : service.getPeriodicReview(days);
     const takeaway = document.querySelector('#review-takeaway');
     const next = document.querySelector('#review-next-action');
     if (takeaway) takeaway.value = saved.takeaway || '';
@@ -437,8 +451,9 @@
   function renderPatternLens() {
     if (page !== 'progress') return;
     const data = service.load();
+    if (data.storageUnavailable) return status(service.archiveReadMessage());
     const lens = data.review?.patternLens || {};
-    const entries = service.listEntries();
+    const entries = data.activity?.entries || service.listEntries();
     const statement = document.querySelector('#pattern-lens-statement');
     const hypothesis = document.querySelector('#pattern-lens-hypothesis');
     if (statement && document.activeElement !== statement) statement.value = lens.statement || '';
@@ -577,7 +592,9 @@
     const copyButton = event.target.closest('[data-copy-entry]');
     if (!copyButton) return;
     event.stopPropagation();
-    const entry = service.listEntries().find((item) => item.id === copyButton.dataset.copyEntry);
+    const read = service.readState?.();
+    if (read && !read.ok) return status(service.archiveReadMessage());
+    const entry = (read ? read.data.activity.entries : service.listEntries()).find((item) => item.id === copyButton.dataset.copyEntry);
     if (!entry) return status('That saved entry could not be found.');
     const copied = await copyText(entryText(entry));
     status(copied ? 'Saved entry copied with its comparison context.' : 'Copy failed.');

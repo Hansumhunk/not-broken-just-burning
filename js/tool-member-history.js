@@ -472,6 +472,8 @@
         return;
       }
 
+      const read = service.readState?.();
+      if (read && !read.ok) return flash(controls.status, service.archiveReadMessage());
       const recent = service.listEntries(config.tool)[0];
       const sameMeta = recent && JSON.stringify(recent.meta || {}) === JSON.stringify(payload.meta || {});
       if (recent && Date.now() - recent.createdAt < 8000 && recent.summary === payload.summary && recent.title === payload.title && sameMeta) {

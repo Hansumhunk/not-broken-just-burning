@@ -207,7 +207,7 @@ test('Trust Forged: shared synthetic lock scheduler rejects competing archive wr
     held.add(key);
     try { return await callback({ name: key }); } finally { held.delete(key); }
   }) };
-  const key = 'nbjb.member.v2.fixture';
+  const key = 'nbjb.member.v3.fixture';
   function tab(intercept) {
     const events = {};
     const document = { visibilityState: 'visible', addEventListener: (n, fn) => { events[n] = fn; } };

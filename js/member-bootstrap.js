@@ -60,8 +60,8 @@
   function loadScript(src) {
     return new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = ['js/member-service.js', 'js/member-platform.js', 'js/member-start-here.js', 'js/member-path-stage.js', 'js/member-history-insights.js', 'js/tool-member-history.js', 'js/member-premium-lesson.js'].includes(src)
-        ? src + '?v=trust-forged-20261201'
+      script.src = ['js/member-service.js', 'js/member-platform.js', 'js/member-start-here.js', 'js/member-path-stage.js', 'js/member-dashboard.js', 'js/member-history-insights.js', 'js/tool-member-history.js', 'js/member-premium-lesson.js'].includes(src)
+        ? src + '?v=trust-forged-20261202'
         : ['js/member-entitlements.js', 'js/member-learning-progress.js', 'js/tool-member-history.js'].includes(src)
         ? src + '?v=member-qa-20261118'
         : ['js/member-service.js','js/member-platform.js','js/member-billing.js'].includes(src)

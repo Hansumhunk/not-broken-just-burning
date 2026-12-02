@@ -262,6 +262,7 @@
   const focusButton=byId('path-stage-set-focus');
   function refreshFocus() {
     const state=service.load();
+    if (state.storageUnavailable) { status.textContent=service.archiveReadMessage(); return; }
     const selected=state.journey.focus===chapter.name;
     set('path-stage-focus-caption',selected?'Current focus on your Dashboard':'Exploring this stage does not change your current focus.');
     focusButton.textContent=selected?'Current focus selected':'Set as my current focus';
@@ -300,7 +301,9 @@
     return {journal,small,full};
   }
   function savedHistory(){
-    const entries=service.listEntries('Path Reflection').filter(entry=>entry.data?.stageKey===slug);
+    const read=service.readState?.();
+    if (read && !read.ok) { status.textContent=service.archiveReadMessage(); return; }
+    const entries=(read ? read.data.activity.entries.filter(entry=>entry.tool==='Path Reflection') : service.listEntries('Path Reflection')).filter(entry=>entry.data?.stageKey===slug);
     set('path-stage-last-saved',entries.length
       ? 'You have '+entries.length+' saved Path reflection'+(entries.length===1?'':'s')+
         ' for this stage in My Work on this browser. You can return to any of them.'

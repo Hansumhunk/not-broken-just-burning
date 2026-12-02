@@ -417,17 +417,17 @@
   if (quickAction) quickAction.value = state.journey.nextAction || '';
   document.querySelector('#save-quick-action')?.addEventListener('click', () => {
     const result = service.update({ journey: { nextAction: quickAction?.value.trim() || '' } });
-    renderCommon(result.data);
-    status(result.ok ? 'Next honest action saved on this device.' : 'Your browser blocked local saving.');
+    if (result.ok) renderCommon(result.data);
+    status(result.ok ? 'Next honest action saved on this device.' : service.archiveSaveMessage(result));
   });
 
   document.querySelectorAll('[data-set-focus]').forEach((button) => {
     button.addEventListener('click', () => {
       const focus = button.dataset.setFocus || '';
       const result = service.setFocus(focus);
-      renderCommon(result.data);
-      paintFocus(result.data);
-      status(result.ok ? `${focus} is now your current focus.` : 'Focus changed for this visit, but local saving was blocked.');
+      if (result.ok) renderCommon(result.data);
+      if (result.ok) paintFocus(result.data);
+      status(result.ok ? `${focus} is now your current focus.` : service.archiveSaveMessage(result));
     });
   });
 
@@ -454,8 +454,8 @@
     if (stage) select.value = state.journey.progress[stage] || 'not-started';
     select.addEventListener('change', () => {
       const result = service.setStageProgress(stage, select.value);
-      renderCommon(result.data);
-      status(result.ok ? 'Path progress updated on this device.' : 'Progress changed for this visit, but local saving was blocked.');
+      if (result.ok) renderCommon(result.data);
+      status(result.ok ? 'Path progress updated on this device.' : service.archiveSaveMessage(result));
     });
   });
 
@@ -478,8 +478,8 @@
         visibility: profileVisibility?.value || 'private'
       }
     });
-    renderCommon(result.data);
-    status(result.ok ? 'Profile saved on this device.' : 'Your browser blocked local saving.');
+    if (result.ok) renderCommon(result.data);
+    status(result.ok ? 'Profile saved on this device.' : service.archiveSaveMessage(result));
   });
 
   const onboardingName = document.querySelector('#onboarding-name');
@@ -542,7 +542,7 @@
       }
     });
     if (result.ok) applyMotion(motion?.value);
-    status(result.ok ? 'Preferences saved on this device.' : 'Your browser blocked local saving.');
+    status(result.ok ? 'Preferences saved on this device.' : service.archiveSaveMessage(result));
   });
 
   document.querySelector('#export-member-data')?.addEventListener('click', async () => {
@@ -565,7 +565,7 @@
   document.querySelector('#clear-member-activity')?.addEventListener('click', () => {
     if (!window.confirm('Clear saved member tool history from this device? Your profile and Path progress will remain.')) return;
     const result = service.clearActivity();
-    status(result.ok ? 'Saved tool history cleared from this device.' : 'Your browser blocked clearing local history.');
+    status(result.ok ? 'Saved tool history cleared from this device.' : service.archiveSaveMessage(result));
     renderProgressHistory();
     renderMyWork();
   });
@@ -583,7 +583,7 @@
     if (!deleteButton) return;
     if (!window.confirm('Remove this saved reflection from member history on this device?')) return;
     const result = service.removeEntry(deleteButton.dataset.deleteEntry || '');
-    if (!result.ok) return status('Could not remove this reflection on this device. Your existing work was not deliberately removed by this action.');
+    if (!result.ok) return status('Could not remove this reflection. Keep or copy any draft, close other NBJB tabs if needed, and retry.');
     renderProgressHistory();
     renderMyWork();
     status('Reflection removed from My Work on this device. Your separately saved Dashboard next action was not changed.');

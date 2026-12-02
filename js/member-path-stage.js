@@ -332,7 +332,7 @@
       }
     });
     if(!record.ok){
-      status.textContent='Your browser could not save this reflection. Copy your work before leaving this page.';
+      status.textContent=service.archiveSaveMessage?.(record)||'Your browser could not save this reflection. Copy your work before leaving this page.';
       return;
     }
     if(byId('path-stage-update-next-action').checked&&result.small){

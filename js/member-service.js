@@ -98,6 +98,86 @@
   // Read-only recovery never persists a default or migrated snapshot.
   // A mutation must start from a readable, account-bound snapshot.
   const snapshots = new WeakMap();
+
+  // Synchronous callers may write only while this document holds the browser's
+  // exclusive account-scoped Web Lock. Other tabs remain readable and fail
+  // closed on writes. Never use a localStorage check/set as a lock substitute.
+  let writer = null;
+  let writing = false;
+
+  function releaseWriter() {
+    const prior = writer;
+    writer = null;
+    if (prior) {
+      prior.active = false;
+      prior.release?.();
+    }
+  }
+
+  function prepareWrite() {
+    const key = scopedKey(KEY_BASE);
+    if (window.document?.visibilityState === 'hidden' || !window.navigator?.locks?.request) {
+      releaseWriter();
+      return Promise.resolve(false);
+    }
+    if (writer?.key === key) return writer.ready;
+    releaseWriter();
+    const attempt = { key, active: false, release: null, ready: null };
+    writer = attempt;
+    attempt.ready = new Promise(resolve => {
+      try {
+        Promise.resolve(window.navigator.locks.request('nbjb:member-write:' + key,
+          { mode: 'exclusive', ifAvailable: true }, lock => {
+            if (!lock || writer !== attempt || scopedKey(KEY_BASE) !== key ||
+                window.document?.visibilityState === 'hidden') {
+              if (writer === attempt) writer = null;
+              resolve(false);
+              return;
+            }
+            return new Promise(release => {
+              attempt.release = release;
+              attempt.active = true;
+              resolve(true);
+            });
+          })).catch(() => {
+            if (writer === attempt) writer = null;
+            resolve(false);
+          });
+      } catch (_) {
+        if (writer === attempt) writer = null;
+        resolve(false);
+      }
+    });
+    return attempt.ready;
+  }
+
+  function writerReady(key = scopedKey(KEY_BASE)) {
+    if (writer?.active && writer.key === key &&
+        key === scopedKey(KEY_BASE) && window.document?.visibilityState !== 'hidden' && !writing) return true;
+    // Acquisition is asynchronous; a caller must retry instead of pretending
+    // the write succeeded while another page owns the lock.
+    void prepareWrite();
+    return false;
+  }
+
+  function coordinationFailure(data) {
+    return { ok: false, reason: 'coordination', data,
+      error: new Error('Exclusive member write access is unavailable') };
+  }
+
+  window.addEventListener?.('pagehide', releaseWriter);
+  window.addEventListener?.('pageshow', () => { void prepareWrite(); });
+  window.addEventListener?.('focus', () => { void prepareWrite(); });
+  window.document?.addEventListener?.('visibilitychange', () => {
+    if (window.document.visibilityState === 'hidden') releaseWriter();
+    else void prepareWrite();
+  });
+  window.NBJBAuth?.onChange?.(() => {
+    if (writer?.key !== scopedKey(KEY_BASE)) {
+      releaseWriter();
+      void prepareWrite();
+    }
+  });
   const objectRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
   function decodeRecord(raw, label) {
@@ -137,6 +217,7 @@
   }
 
   function load() {
+    void prepareWrite();
     try { return loadForArchiveMutation(); }
     catch (error) { return defaults(); } // Display fallback only; never write this snapshot.
   }
@@ -148,11 +229,13 @@
   function save(data, source = data) {
     const snapshot = snapshots.get(source);
     if (!snapshot) return { ok: false, reason: 'conflict', error: new Error('No readable member snapshot') };
+    if (!writerReady(snapshot.key)) return coordinationFailure(snapshot.before);
     const normalized = merge(defaults(), data);
     normalized.journey.updatedAt = Date.now();
+    writing = true;
     try {
-      // Detect changed snapshots and account switches. This is NOT an atomic
-      // cross-tab lock; coordinated writes remain a separate acceptance gate.
+      // The exclusive browser lock serializes participating documents. The
+      // raw comparison additionally rejects stale public save snapshots.
       if (snapshot.key !== scopedKey(KEY_BASE) ||
           localStorage.getItem(snapshot.key) !== snapshot.raw ||
           (snapshot.raw === null && localStorage.getItem(snapshot.legacyKey) !== snapshot.legacyRaw)) {
@@ -162,6 +245,8 @@
       return { ok: true, data: normalized };
     } catch (error) {
       return storageFailure(error, snapshot.before);
+    } finally {
+      writing = false;
     }
   }
 
@@ -220,6 +305,10 @@
   }
 
   function archiveSaveMessage(result) {
+    if (result?.reason === 'coordination') {
+      return 'Saving is unavailable in this tab. Keep or copy your draft, close other NBJB tabs or return to the active tab, and try again. A browser supporting secure Web Locks is required for safe saving.';
+    }
+    if (result?.reason === 'conflict') return 'Saved work changed before this save. Keep or copy your draft, reload the page and try again.';
     return result?.reason === 'capacity'
       ? 'My Work has reached its 75-entry limit. Your existing work is unchanged. Copy this draft or review My Work and deliberately remove an entry before trying again.'
       : 'This device could not save your work. Copy your draft before leaving and try again when browser storage is available.';
@@ -384,9 +473,10 @@
   }
 
   function reset() {
+    const id = currentUserId();
+    if (!id || !writerReady()) return false;
+    writing = true;
     try {
-      const id = currentUserId();
-      if (!id) return false;
       // Collect first: removing storage entries shifts the numeric key index.
       const exact = new Set([scopedKey(KEY_BASE), scopedKey(LEGACY_KEY_BASE),
         'nbjb.plus.lesson-progress.v1.' + id, 'nbjb.plus.last-learning.v1.' + id]);
@@ -397,6 +487,8 @@
       return true;
     } catch (error) {
       return false;
+    } finally {
+      writing = false;
     }
   }
 
@@ -409,6 +501,7 @@
     stages,
     MAX_ACTIVITY_ENTRIES,
     archiveSaveMessage,
+    prepareWrite,
     defaults,
     load,
     save,
@@ -430,4 +523,5 @@
     reset,
     exportJson
   };
+  void prepareWrite();
 })();

@@ -59,7 +59,7 @@
     }, { nextAction: controlText });
 
     if (!result.ok) {
-      setStatus('This browser could not save the reflection. Nothing was uploaded.', true);
+      setStatus(service.archiveSaveMessage?.(result) || 'This browser could not save the reflection. Nothing was uploaded.', true);
       return;
     }
 

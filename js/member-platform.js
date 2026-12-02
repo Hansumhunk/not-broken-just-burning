@@ -281,6 +281,8 @@
   function renderMyWork() {
     const allEntries = service.listEntries();
     fillText('[data-work-total]', String(allEntries.length), '0');
+    const capacity = document.querySelector('#member-work-capacity');
+    if (capacity) capacity.textContent = allEntries.length + ' saved entries · limit for new saves: ' + service.MAX_ACTIVITY_ENTRIES + '. ' + (allEntries.length >= service.MAX_ACTIVITY_ENTRIES ? 'New saves are paused; copy or deliberately remove existing work before saving more. Existing entries stay intact.' : 'New saves do not automatically remove existing entries. Browser storage limits may still prevent a save.');
     document.querySelectorAll('[data-work-tool]').forEach((node) => {
       node.textContent = String(service.listEntries(node.dataset.workTool || '').length);
     });
@@ -552,6 +554,7 @@
   document.querySelector('#copy-member-work')?.addEventListener('click', async () => {
     const entries = service.listEntries();
     if (!entries.length) return status('There is no saved work on this device yet.');
+    if (!window.confirm('Copy private saved reflections to the clipboard? Anyone with clipboard access may see them.')) return;
     const copied = await copyText(JSON.stringify(entries, null, 2));
     status(copied ? 'Saved work data copied.' : 'Copy failed.');
   });
@@ -579,9 +582,11 @@
     const deleteButton = event.target.closest('[data-delete-entry]');
     if (!deleteButton) return;
     if (!window.confirm('Remove this saved reflection from member history on this device?')) return;
-    service.removeEntry(deleteButton.dataset.deleteEntry || '');
+    const result = service.removeEntry(deleteButton.dataset.deleteEntry || '');
+    if (!result.ok) return status('Could not remove this reflection on this device. Your existing work was not deliberately removed by this action.');
     renderProgressHistory();
     renderMyWork();
+    status('Reflection removed from My Work on this device. Your separately saved Dashboard next action was not changed.');
   });
 
   document.querySelector('#clear-member-device')?.addEventListener('click', () => {

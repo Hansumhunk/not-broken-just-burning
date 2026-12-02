@@ -95,17 +95,18 @@
     };
   }
 
-  function readRaw(key) {
+  function readRaw(key, strict = false) {
     try {
       const raw = localStorage.getItem(key);
       return raw ? JSON.parse(raw) : null;
     } catch (error) {
+      if (strict) throw error;
       return null;
     }
   }
 
-  function migrateLegacy() {
-    const legacy = readRaw(scopedKey(LEGACY_KEY_BASE));
+  function migrateLegacy(strict = false) {
+    const legacy = readRaw(scopedKey(LEGACY_KEY_BASE), strict);
     if (!legacy) return null;
     const data = defaults();
     data.profile.displayName = legacy.name || '';
@@ -185,8 +186,31 @@
     };
   }
 
+  // Archive writes must not treat a failed read as an empty archive.
+  function loadForArchiveMutation() {
+    const raw = localStorage.getItem(scopedKey(KEY_BASE));
+    if (raw === null) return migrateLegacy(true) || defaults();
+    const current = JSON.parse(raw);
+    if (!current || typeof current !== 'object' || !Array.isArray(current.activity?.entries)) {
+      throw new Error('Saved archive cannot be read safely');
+    }
+    return merge(defaults(), current);
+  }
+
+  function archiveSaveMessage(result) {
+    return result?.reason === 'capacity'
+      ? 'My Work has reached its 75-entry limit. Your existing work is unchanged. Copy this draft or review My Work and deliberately remove an entry before trying again.'
+      : 'This device could not save your work. Copy your draft before leaving and try again when browser storage is available.';
+  }
+
   function recordToolEntry(tool, payload = {}, options = {}) {
-    const data = load();
+    let previous;
+    try { previous = loadForArchiveMutation(); }
+    catch (error) { return { ok: false, reason: 'storage', error }; }
+    if (previous.activity.entries.length >= MAX_ACTIVITY_ENTRIES) {
+      return { ok: false, reason: 'capacity', data: previous };
+    }
+    const data = merge(defaults(), previous);
     const now = Date.now();
     const meta = normalizeMeta(payload.meta || {});
     const entry = {
@@ -202,7 +226,7 @@
       meta,
       data: payload.data && typeof payload.data === 'object' ? payload.data : {}
     };
-    data.activity.entries = [entry, ...(data.activity.entries || [])].slice(0, MAX_ACTIVITY_ENTRIES);
+    data.activity.entries = [entry, ...previous.activity.entries];
     data.journey.lastTool = entry.tool;
     data.journey.lastVisited = now;
     // First Flame: keep the explicit Start Here reflection and optional
@@ -210,7 +234,7 @@
     const firstAction = tool === 'Start Here' ? String(options?.nextAction || '').trim().slice(0, 500) : '';
     if (firstAction) data.journey.nextAction = firstAction;
     const result = save(data);
-    return { ...result, entry };
+    return result.ok ? { ...result, entry } : { ...result, data: previous, reason: 'storage' };
   }
 
   function listEntries(tool = '') {
@@ -318,10 +342,16 @@
   }
 
   function removeEntry(id) {
-    const data = load();
+    let previous;
+    try { previous = loadForArchiveMutation(); }
+    catch (error) { return { ok: false, reason: 'storage', error }; }
+    if (!previous.activity.entries.some(entry => entry.id === id)) return { ok: false, reason: 'not-found', data: previous };
+    const data = merge(defaults(), previous);
+    data.review.patternLens.entryRelations = { ...previous.review.patternLens.entryRelations };
     data.activity.entries = (data.activity.entries || []).filter((entry) => entry.id !== id);
     if (data.review.patternLens?.entryRelations) delete data.review.patternLens.entryRelations[id];
-    return save(data);
+    const result = save(data);
+    return result.ok ? result : { ...result, data: previous, reason: 'storage' };
   }
 
   function clearActivity() {
@@ -355,6 +385,8 @@
   window.NBJBMemberService = {
     get KEY(){ return scopedKey(KEY_BASE); },
     stages,
+    MAX_ACTIVITY_ENTRIES,
+    archiveSaveMessage,
     defaults,
     load,
     save,

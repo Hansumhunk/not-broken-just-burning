@@ -269,7 +269,7 @@ def check_commercial_front_door(browser, origin, mobile=False):
         assert comparison.locator("tbody th[scope=row]").count() == 5
         assert "$14.99 per month" in comparison.inner_text()
         assert "$149 per year" in comparison.inner_text()
-        assert page.get_by_role("link", name="Try a free lesson and worksheet").evaluate("(node) => node.getBoundingClientRect().top < window.innerHeight"), "primary CTA starts within initial viewport"
+        assert page.get_by_role("link", name="Try a free lesson and practice").evaluate("(node) => node.getBoundingClientRect().top < window.innerHeight"), "primary CTA starts within initial viewport"
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2")
         page.screenshot(path=str(OUT / f"commercial-candidate-{mode}-hero.png"))
         comparison.scroll_into_view_if_needed()
@@ -279,12 +279,18 @@ def check_commercial_front_door(browser, origin, mobile=False):
         faq.click()
         assert "14 calendar days" in faq.locator("..").inner_text()
         assert "30 calendar days" in faq.locator("..").inner_text()
-        page.get_by_role("link", name="Try a free lesson and worksheet").click()
+        page.get_by_role("link", name="Try a free lesson and practice").click()
         page.wait_for_url("**/first-seven-days.html#day-2")
         assert page.locator("#day-2-title").is_visible()
         page.locator("#day-2-title").scroll_into_view_if_needed()
         page.screenshot(path=str(OUT / f"commercial-public-sample-{mode}.png"))
-        print("PASS", mode, "commercial preview, semantic comparison, 44 lessons, refund FAQ, sample navigation; screenshots public content only")
+        page.goto(origin + "/flamewalker-plus.html", wait_until="domcontentloaded")
+        assert "No credit card is required." in page.locator("#membership-plans").inner_text()
+        page.get_by_role("link", name="Try Before You Hit Send", exact=True).click()
+        page.wait_for_url("**/before-you-send.html")
+        assert page.locator("h1").is_visible()
+        assert "Before You Hit Send" in page.title()
+        print("PASS", mode, "commercial preview, semantic comparison, 44 lessons, refund FAQ, both free-resource routes, no-card clarity; screenshots public content only")
     finally:
         context.close()
 

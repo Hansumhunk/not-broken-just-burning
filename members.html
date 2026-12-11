@@ -42,6 +42,8 @@
       <div class="member-shell-copy"><strong>Flamewalker Hub</strong><span>Signed-in Flamewalker workspace · private reflection stays device-local</span></div>
       <nav class="member-subnav"><a data-member-nav="dashboard" href="members.html">Dashboard</a><a data-member-nav="path" href="member-path.html">My Path</a><a data-member-nav="tools" href="member-tools.html">Tools</a><a data-member-nav="library" href="member-library.html">Library</a><a data-member-nav="profile" href="member-profile.html">Profile</a><a data-member-nav="settings" href="member-settings.html">Settings</a><a class="member-exit" href="index.html">Exit to site</a></nav>
     </section>
+<nav class="nbjb-section-jumps section-shell" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#dashboard-journey">Continue learning</a></li><li><a href="#dashboard-action">Next action</a></li><li><a href="#dashboard-recent-work">Recent work</a></li><li><a href="#dashboard-path-practice">Path practice</a></li></ul></nav>
+
 
     <section class="section-shell member-dashboard-layout">
       <div class="member-dashboard-primary">
@@ -64,7 +66,7 @@
           <p>The dashboard is a return point, not a performance report. Keep one action visible, continue the work already in motion, and let everything else wait its turn.</p>
         </article>
 
-        <section class="member-dashboard-card member-journey-compass reveal" aria-labelledby="journey-compass-heading">
+        <section class="member-dashboard-card member-journey-compass reveal" aria-labelledby="journey-compass-heading" id="dashboard-journey">
           <p class="eyebrow">Continue my journey</p>
           <h2 id="journey-compass-heading">Pick up where you left off.</h2>
           <p>The next useful step, not another task list. Your reading place and Path focus stay on this device. Reflection text is not shown here.</p>
@@ -95,7 +97,7 @@
           </div>
         </section>
 
-        <article class="member-dashboard-card member-quick-action member-today-card reveal">
+        <article class="member-dashboard-card member-quick-action member-today-card reveal" id="dashboard-action">
           <p class="eyebrow">Set or update my next action</p>
           <h2>One move is enough for now.</h2>
           <p>Keep this inside your control and small enough that you can tell whether you actually did it.</p>
@@ -104,7 +106,7 @@
           <div class="member-actions"><button class="button button-primary" id="save-quick-action" type="button">Save Next Action</button><span class="member-status-line" data-member-status role="status" aria-live="polite"></span></div>
         </article>
 
-        <article class="member-dashboard-card reveal">
+        <article class="member-dashboard-card reveal" id="dashboard-recent-work">
           <p class="eyebrow">Recent Work</p>
           <h2>Remember what you saved without reopening the journal.</h2>
           <p>The dashboard shows only privacy-safe metadata here: tool, date, member-selected themes, and member-marked outcome. Full saved reflections stay in My Work.</p>
@@ -112,7 +114,7 @@
           <div class="member-actions"><a class="button button-primary" href="member-work.html">Open My Work</a><span><strong data-dashboard-saved-count>0</strong> saved entries on this device</span></div>
         </article>
 
-        <article class="member-dashboard-card reveal">
+        <article class="member-dashboard-card reveal" id="dashboard-path-practice">
           <p class="eyebrow">Path Practice</p>
           <h2>Practice, not completion theater.</h2>
           <div class="member-progress-track" aria-label="Overall Path practice progress"><span data-member-progress-bar role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></span></div>

@@ -491,3 +491,96 @@ a.resource-card:focus-visible {
     font-size: clamp(1.72rem, 8.2vw, 2.25rem);
   }
 }
+
+
+/* Visual Refinement II: public article templates only.
+   The public header is required; signed-in member layouts remain unchanged.
+   Keep reading width, body size and line spacing comfortable. */
+body:has(> header.site-header):not([data-member-page]) main > article:is(.long-read,.article-shell) {
+  max-width: 940px;
+  padding-block: clamp(32px,5vw,56px) 48px;
+}
+body:has(> header.site-header):not([data-member-page]) main > article:is(.long-read,.article-shell) :is(.long-read-header,.article-header) {
+  padding-bottom: 24px;
+}
+body:has(> header.site-header):not([data-member-page]) main > article:is(.long-read,.article-shell) :is(.long-read-header,.article-header) h1 {
+  font-size: clamp(1.85rem,4vw,3.25rem);
+  line-height: 1.15;
+  letter-spacing: -.025em;
+  margin-bottom: 14px;
+  overflow-wrap: break-word;
+}
+body:has(> header.site-header):not([data-member-page]) main > article:is(.long-read,.article-shell) :is(.long-read-body,.article-body) {
+  max-width: 760px;
+  margin: 28px auto 0;
+  min-width: 0;
+}
+body:has(> header.site-header):not([data-member-page]) main > article:is(.long-read,.article-shell) :is(.long-read-body,.article-body) h2 {
+  font-size: clamp(1.35rem,2.4vw,1.9rem);
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+body:has(> header.site-header):not([data-member-page]) main > article:is(.long-read,.article-shell) :is(.long-read-body,.article-body) h3 {
+  font-size: clamp(1.15rem,1.8vw,1.4rem);
+  line-height: 1.35;
+}
+body:has(> header.site-header):not([data-member-page]) main > article:is(.long-read,.article-shell) :is(.long-read-body,.article-body) p {
+  font-size: clamp(1rem,1.4vw,1.125rem);
+  line-height: 1.75;
+  margin-bottom: 18px;
+}
+body:has(> header.site-header):not([data-member-page]) main > article:is(.long-read,.article-shell) :is(.reflection-box,.article-reflection) {
+  margin-top: 32px;
+  padding: clamp(18px,3vw,28px);
+}
+body:has(> header.site-header):not([data-member-page]) main > article:is(.long-read,.article-shell) :is(.reflection-box,.article-reflection) h2 {
+  font-size: clamp(1.35rem,2.4vw,1.9rem);
+  line-height: 1.3;
+}
+body:has(> header.site-header):not([data-member-page]) main > article:is(.long-read,.article-shell) .article-quote {
+  margin-block: 24px;
+  padding: 18px 22px;
+  font-size: clamp(1.2rem,2vw,1.65rem);
+}
+body:has(> header.site-header):not([data-member-page]) main > article:is(.long-read,.article-shell) a:focus-visible {
+  outline: 2px solid var(--ember-pale);
+  outline-offset: 3px;
+}
+
+
+/* Visual Refinement V: in-page wayfinding. No JS, disclosure or access changes. */
+main > .nbjb-section-jumps {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  margin-block: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+main > .nbjb-section-jumps > strong { font-size: .85rem; color: var(--muted); }
+main > .nbjb-section-jumps ul {
+  display: flex; flex-wrap: wrap; gap: 4px 10px;
+  padding: 0; margin: 0; list-style: none;
+  min-width: 0;
+}
+main > .nbjb-section-jumps a {
+  display: inline-flex; align-items: center;
+  min-height: 44px; padding: 4px 8px;
+  font-size: .88rem; font-weight: 700;
+  line-height: 1.4; color: var(--ember-pale);
+  overflow-wrap: anywhere;
+}
+main > .nbjb-section-jumps a:hover { text-decoration: underline; }
+main > .nbjb-section-jumps a:focus-visible { outline: 2px solid var(--ember-pale); outline-offset: 2px; }
+.research-page > .nbjb-section-jumps { grid-column: 1 / -1; width: 100%; margin: 0; }
+main :is(#starting-point,#first-steps,#hawk,#hawk-tools,#flamewalker,#recovery-next-steps,#free-tools,#boundary-builder,#one-stone,#resource-research,#resource-recovery) { scroll-margin-top: 96px; }
+body[data-member-page] main :is(#dashboard-journey,#dashboard-action,#dashboard-recent-work,#dashboard-path-practice,#library-access,#library-free,#library-paid) { scroll-margin-top: 170px; }
+@media (max-width: 600px) {
+  main > .nbjb-section-jumps { align-items: flex-start; gap: 4px 8px; }
+  main > .nbjb-section-jumps ul { gap: 0 6px; }
+  body[data-member-page] main :is(#dashboard-journey,#dashboard-action,#dashboard-recent-work,#dashboard-path-practice,#library-access,#library-free,#library-paid) { scroll-margin-top: 210px; }
+}

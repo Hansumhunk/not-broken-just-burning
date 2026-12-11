@@ -1,0 +1,38 @@
+name: Visual Refinement browser acceptance
+
+on:
+  pull_request:
+    paths:
+      - 'research.html'
+      - 'css/public-compact.css'
+      - 'css/experience.css'
+      - 'css/members.css'
+      - 'tests/visual_refinement_browser_test.py'
+      - '.github/workflows/visual-refinement.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.51.0
+      - name: Measure local public and synthetic member layouts
+        run: python tests/visual_refinement_browser_test.py
+      - name: Retain synthetic screenshots and measurement report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-refinement-qa
+          path: test-results/visual-refinement/
+          if-no-files-found: warn
+          retention-days: 7

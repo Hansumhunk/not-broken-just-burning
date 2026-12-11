@@ -60,6 +60,24 @@ def measure(page, path, width, kind):
         failures.append("heading extends beyond viewport")
     if path == "research.html" and metrics["headingPx"] is not None and metrics["headingPx"] > 53:
         failures.append("Research Forge heading exceeded compact ceiling")
+    # Navigation is static and must never point to hidden or missing content.
+    jumps = page.locator("main > .nbjb-section-jumps a")
+    if jumps.count():
+        for link in jumps.all():
+            href = link.get_attribute("href")
+            target = page.locator(href)
+            if target.count() != 1 or not target.is_visible():
+                failures.append(f"Invalid or hidden jump destination: {href}")
+            if link.bounding_box()["height"] < 43:
+                failures.append(f"Jump control smaller than 44px target: {href}")
+        # Exercise the native link interaction without touching private data.
+        first = jumps.first
+        href = first.get_attribute("href")
+        first.focus()
+        first.press("Enter")
+        if not page.url.endswith(href):
+            failures.append("Keyboard section navigation did not update fragment")
+        page.evaluate("window.scrollTo(0,0)")
     if path in SHOTS and width in (390, 1280):
         page.screenshot(path=str(OUT / f"{path[:-5]}-{width}.png"), full_page=True,
                         animations="disabled", timeout=15000)

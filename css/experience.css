@@ -546,3 +546,41 @@ body:has(> header.site-header):not([data-member-page]) main > article:is(.long-r
   outline: 2px solid var(--ember-pale);
   outline-offset: 3px;
 }
+
+
+/* Visual Refinement V: in-page wayfinding. No JS, disclosure or access changes. */
+main > .nbjb-section-jumps {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  margin-block: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+main > .nbjb-section-jumps > strong { font-size: .85rem; color: var(--muted); }
+main > .nbjb-section-jumps ul {
+  display: flex; flex-wrap: wrap; gap: 4px 10px;
+  padding: 0; margin: 0; list-style: none;
+  min-width: 0;
+}
+main > .nbjb-section-jumps a {
+  display: inline-flex; align-items: center;
+  min-height: 44px; padding: 4px 8px;
+  font-size: .88rem; font-weight: 700;
+  line-height: 1.4; color: var(--ember-pale);
+  overflow-wrap: anywhere;
+}
+main > .nbjb-section-jumps a:hover { text-decoration: underline; }
+main > .nbjb-section-jumps a:focus-visible { outline: 2px solid var(--ember-pale); outline-offset: 2px; }
+.research-page > .nbjb-section-jumps { grid-column: 1 / -1; width: 100%; margin: 0; }
+main :is(#starting-point,#first-steps,#hawk,#hawk-tools,#flamewalker,#recovery-next-steps,#free-tools,#boundary-builder,#one-stone,#resource-research,#resource-recovery) { scroll-margin-top: 96px; }
+body[data-member-page] main :is(#dashboard-journey,#dashboard-action,#dashboard-recent-work,#dashboard-path-practice,#library-access,#library-free,#library-paid) { scroll-margin-top: 170px; }
+@media (max-width: 600px) {
+  main > .nbjb-section-jumps { align-items: flex-start; gap: 4px 8px; }
+  main > .nbjb-section-jumps ul { gap: 0 6px; }
+  body[data-member-page] main :is(#dashboard-journey,#dashboard-action,#dashboard-recent-work,#dashboard-path-practice,#library-access,#library-free,#library-paid) { scroll-margin-top: 210px; }
+}

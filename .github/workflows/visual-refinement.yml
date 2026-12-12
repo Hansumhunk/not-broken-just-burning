@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'research.html'
+      - 'movement.html'
       - 'css/public-compact.css'
       - 'css/experience.css'
       - 'css/members.css'

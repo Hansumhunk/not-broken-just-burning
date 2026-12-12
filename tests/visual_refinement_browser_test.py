@@ -31,7 +31,7 @@ MEMBER = (
     "member-tools.html", "member-onboarding.html", "member-profile.html",
 )
 WIDTHS = (320, 390, 768, 1280)
-SHOTS = {"research.html", "resources.html", "divorce-recovery.html", "story-armor.html",
+SHOTS = {"movement.html", "research.html", "resources.html", "divorce-recovery.html", "story-armor.html",
          "members.html", "member-library.html", "member-workshop.html", "member-work.html"}
 
 def measure(page, path, width, kind):
@@ -60,6 +60,14 @@ def measure(page, path, width, kind):
         failures.append("heading extends beyond viewport")
     if path == "research.html" and metrics["headingPx"] is not None and metrics["headingPx"] > 53:
         failures.append("Research Forge heading exceeded compact ceiling")
+    if path == "movement.html":
+        if metrics["headingPx"] is None or metrics["headingPx"] > 44.1:
+            failures.append("Movement heading exceeded compact ceiling")
+        cards = page.locator("main .value-card")
+        if cards.count() != 11 or any(not card.is_visible() for card in cards.all()):
+            failures.append("Movement value or question cards missing")
+        if page.locator(".symbol-visual").bounding_box()["height"] > (100 if width <= 700 else 180):
+            failures.append("Movement emblem exceeded compact size")
     # Navigation is static and must never point to hidden or missing content.
     jumps = page.locator("main > .nbjb-section-jumps a")
     if jumps.count():

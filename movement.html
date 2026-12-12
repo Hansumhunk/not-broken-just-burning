@@ -26,8 +26,159 @@
   <link rel="stylesheet" href="css/brand.css">
   <link rel="stylesheet" href="css/experience.css">
   <link rel="stylesheet" href="css/public-compact.css">
+  <style>
+    /* Movement page: compact editorial profile, isolated from all other pages. */
+    body.nbjb-compact main.movement-page {
+      width: min(calc(100% - 40px), 1120px);
+      margin: 0 auto;
+      padding: 24px 0 40px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    body.nbjb-compact .movement-page > .section-shell {
+      width: 100%; max-width: none; min-width: 0; margin: 0; padding: 20px 0;
+      grid-column: 1 / -1; scroll-margin-top: 96px;
+    }
+    body.nbjb-compact .movement-page > .page-hero {
+      padding: 12px 0 20px; border-bottom: 1px solid var(--line);
+    }
+    body.nbjb-compact .movement-page h1 {
+      font-size: clamp(1.85rem, 4vw, 3.25rem);
+      line-height: 1.15; letter-spacing: -.025em; margin: 0 0 14px;
+      text-wrap: balance;
+    }
+    body.nbjb-compact .movement-page h2 {
+      font-size: clamp(1.3rem, 2.4vw, 1.85rem);
+      line-height: 1.28; letter-spacing: -.015em; margin: 0 0 12px;
+      overflow-wrap: break-word;
+    }
+    body.nbjb-compact .movement-page h3 { font-size: 1.15rem; line-height: 1.3; margin: 0 0 8px; }
+    body.nbjb-compact .movement-page .eyebrow { font-size: .72rem; line-height: 1.5; letter-spacing: .13em; margin: 0 0 8px; }
+    body.nbjb-compact .movement-page p:not(.eyebrow) {
+      font-size: 1rem; line-height: 1.65; margin: 0 0 12px;
+    }
+    body.nbjb-compact .movement-page .hero-lead,
+    body.nbjb-compact .movement-page .section-heading { max-width: 80ch; }
+    body.nbjb-compact .movement-page .section-heading { margin: 0 0 16px; }
+    body.nbjb-compact .movement-page > .symbol-section {
+      grid-template-columns: minmax(160px, .6fr) minmax(0, 1.8fr);
+      gap: 28px; align-items: center; padding: 20px;
+      border: 1px solid var(--line); border-radius: 16px; background: var(--panel);
+    }
+    body.nbjb-compact .movement-page .symbol-visual {
+      min-height: 0; min-width: 0; padding: 20px 12px 40px; border-radius: 12px;
+    }
+    body.nbjb-compact .movement-page .symbol-visual::before { width: min(100%, 176px); }
+    body.nbjb-compact .movement-page .symbol-visual::after { bottom: 14px; }
+    body.nbjb-compact .movement-page .symbol-copy { min-width: 0; }
+    body.nbjb-compact .movement-page > .story { grid-column: auto; padding: 0; display: flex; }
+    body.nbjb-compact .movement-page .story-panel {
+      width: 100%; min-width: 0; grid-template-columns: minmax(0,1fr);
+      align-content: start; gap: 12px; padding: 22px; border-radius: 16px; box-shadow: none;
+    }
+    body.nbjb-compact .movement-page .value-grid {
+      grid-template-columns: repeat(5,minmax(0,1fr)); gap: 12px;
+    }
+    body.nbjb-compact .movement-page .sacred-question-grid {
+      grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px;
+    }
+    body.nbjb-compact .movement-page .value-card {
+      min-height: 0; min-width: 0; padding: 18px; border-radius: 14px;
+    }
+    body.nbjb-compact .movement-page .value-card > span {
+      font-size: 1.65rem; line-height: 1; color: var(--ember-pale); margin-bottom: 12px;
+    }
+    body.nbjb-compact .movement-page .value-card h3 { margin: 0 0 8px; }
+    body.nbjb-compact .movement-page .value-card p { font-size: .95rem; line-height: 1.6; overflow-wrap: break-word; }
+    body.nbjb-compact .movement-page .story-read-more {
+      margin-top: auto; padding-top: 6px; font-size: .88rem; line-height: 1.5;
+    }
+    body.nbjb-compact .movement-page > .connection-panel {
+      grid-template-columns: minmax(0, .8fr) minmax(0,1.2fr);
+      gap: 24px; padding: 24px; border-radius: 16px; box-shadow: none;
+    }
+    body.nbjb-compact .movement-page > .callout { padding: 24px 0; }
+    body.nbjb-compact .movement-page .hero-actions { gap: 10px; margin-top: 14px; }
+    body.nbjb-compact .movement-page .button { min-height: 44px; padding: 10px 16px; font-size: .9rem; margin-top: 0; }
+    body.nbjb-compact .movement-page a:focus-visible { outline: 2px solid var(--ember-pale); outline-offset: 4px; }
+    /* Content is readable immediately, including when scripting is unavailable. */
+    body.nbjb-compact .movement-page .reveal { opacity: 1; transform: none; }
+    @media (max-width: 960px) {
+      body.nbjb-compact .movement-page .value-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+      body.nbjb-compact .movement-page .sacred-question-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    }
+    @media (max-width: 700px) {
+      body.nbjb-compact main.movement-page { width: calc(100% - 28px); grid-template-columns: minmax(0,1fr); gap: 14px; padding: 16px 0 28px; }
+      body.nbjb-compact .movement-page > .section-shell { padding: 14px 0; }
+      body.nbjb-compact .movement-page > .page-hero { padding: 8px 0 16px; }
+      body.nbjb-compact .movement-page > .symbol-section,
+      body.nbjb-compact .movement-page > .connection-panel { grid-template-columns: minmax(0,1fr); gap: 16px; padding: 16px; }
+      body.nbjb-compact .movement-page .symbol-visual { padding: 12px 12px 32px; }
+      body.nbjb-compact .movement-page .symbol-visual::before { width: min(100%,112px); }
+      body.nbjb-compact .movement-page .symbol-visual::after { bottom: 9px; }
+      body.nbjb-compact .movement-page > .story { padding: 0; }
+      body.nbjb-compact .movement-page .story-panel { padding: 18px; }
+      body.nbjb-compact .movement-page .value-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      body.nbjb-compact .movement-page .sacred-question-grid { grid-template-columns: minmax(0,1fr); }
+      body.nbjb-compact .movement-page .value-card { padding: 16px; }
+      body.nbjb-compact .movement-page .hero-actions .button { white-space: normal; text-align: center; }
+    }
+    @media (max-width: 420px) {
+      body.nbjb-compact .movement-page .value-grid { grid-template-columns: minmax(0,1fr); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      body.nbjb-compact .movement-page .value-card:hover { transform: none; }
+      body.nbjb-compact .movement-page .value-card::before { transition: none; }
+    }
+
+    /* Dense organizational overview: remove redundant vertical framing. */
+    body.nbjb-compact main.movement-page { gap: 12px; padding: 12px 0 24px; }
+    body.nbjb-compact .movement-page > .section-shell { padding: 8px 0; }
+    body.nbjb-compact .movement-page > .page-hero { padding: 6px 0 12px; }
+    body.nbjb-compact main.movement-page > .page-hero h1 { font-size: clamp(1.65rem, 3.4vw, 2.75rem); margin-bottom: 10px; }
+    body.nbjb-compact .movement-page h2 { font-size: clamp(1.25rem, 2vw, 1.65rem); margin-bottom: 8px; }
+    body.nbjb-compact .movement-page p:not(.eyebrow) { margin-bottom: 8px; line-height: 1.55; }
+    body.nbjb-compact .movement-page .section-heading { margin-bottom: 10px; }
+    body.nbjb-compact .movement-page > .symbol-section { padding: 14px; gap: 16px; grid-template-columns: minmax(120px,.42fr) minmax(0,1.8fr); }
+    body.nbjb-compact .movement-page .symbol-visual { padding: 12px; background: transparent; border: 0; }
+    body.nbjb-compact .movement-page .symbol-visual::before { width: min(100%,128px); }
+    body.nbjb-compact .movement-page .symbol-visual::after { display: none; }
+    body.nbjb-compact .movement-page > .story { padding: 0; }
+    body.nbjb-compact .movement-page .story-panel { gap: 6px; padding: 16px; }
+    body.nbjb-compact .movement-page .value-grid,
+    body.nbjb-compact .movement-page .sacred-question-grid { gap: 8px; }
+    body.nbjb-compact .movement-page .value-card {
+      display: grid; grid-template-columns: auto minmax(0,1fr);
+      grid-template-rows: auto 1fr auto; align-content: start;
+      gap: 4px 8px; padding: 12px; border-radius: 10px;
+    }
+    body.nbjb-compact .movement-page .value-card > span { font-size: 1.1rem; margin: 0; align-self: center; }
+    body.nbjb-compact .movement-page .value-card h3 { font-size: 1.1rem; margin: 0; }
+    body.nbjb-compact .movement-page .value-card p,
+    body.nbjb-compact .movement-page .value-card .story-read-more { grid-column: 1 / -1; }
+    body.nbjb-compact .movement-page .value-card p { margin: 0; line-height: 1.5; }
+    body.nbjb-compact .movement-page .story-read-more { padding: 0; margin: 0; }
+    body.nbjb-compact .movement-page > .connection-panel { padding: 16px; gap: 12px; }
+    body.nbjb-compact .movement-page > .callout { padding: 16px 0; }
+    body.nbjb-compact .movement-page .hero-actions { margin-top: 8px; gap: 8px; }
+    @media (max-width: 700px) {
+      body.nbjb-compact main.movement-page { width: calc(100% - 24px); gap: 10px; padding: 10px 0 20px; }
+      body.nbjb-compact .movement-page > .symbol-section { display: block; padding: 12px; }
+      body.nbjb-compact .movement-page .symbol-visual { float: right; width: 68px; margin: 0 0 4px 10px; padding: 0; }
+      body.nbjb-compact .movement-page .symbol-visual::before { width: 68px; }
+      body.nbjb-compact .movement-page .story-panel,
+      body.nbjb-compact .movement-page > .connection-panel { padding: 12px; gap: 8px; }
+      body.nbjb-compact .movement-page .value-grid:not(.sacred-question-grid) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      body.nbjb-compact .movement-page .sacred-question-grid .value-card { padding: 10px 12px; }
+      body.nbjb-compact .movement-page .hero-actions .button { flex: 1 1 140px; }
+    }
+    @media (max-width: 350px) {
+      body.nbjb-compact .movement-page .value-grid:not(.sacred-question-grid) { grid-template-columns: minmax(0,1fr); }
+    }
+  </style>
 </head>
-<body class="nbjb-compact-home">
+<body class="nbjb-compact">
   <a class="skip-link" href="#main-content">Skip to content</a>
   <div class="ember-field" aria-hidden="true"></div>
   <header class="site-header">
@@ -38,7 +189,7 @@
     </nav>
   </header>
 
-  <main id="main-content">
+  <main id="main-content" class="movement-page" tabindex="-1">
     <section class="page-hero section-shell reveal">
       <p class="eyebrow">The Movement</p>
       <h1>Awaken. Guide. Reclaim.<br><span>Carry the fire differently.</span></h1>

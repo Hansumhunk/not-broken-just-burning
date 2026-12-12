@@ -131,6 +131,51 @@
       body.nbjb-compact .movement-page .value-card:hover { transform: none; }
       body.nbjb-compact .movement-page .value-card::before { transition: none; }
     }
+
+    /* Dense organizational overview: remove redundant vertical framing. */
+    body.nbjb-compact main.movement-page { gap: 12px; padding: 12px 0 24px; }
+    body.nbjb-compact .movement-page > .section-shell { padding: 8px 0; }
+    body.nbjb-compact .movement-page > .page-hero { padding: 6px 0 12px; }
+    body.nbjb-compact .movement-page h1 { font-size: clamp(1.65rem, 3.4vw, 2.75rem); margin-bottom: 10px; }
+    body.nbjb-compact .movement-page h2 { font-size: clamp(1.25rem, 2vw, 1.65rem); margin-bottom: 8px; }
+    body.nbjb-compact .movement-page p:not(.eyebrow) { margin-bottom: 8px; line-height: 1.55; }
+    body.nbjb-compact .movement-page .section-heading { margin-bottom: 10px; }
+    body.nbjb-compact .movement-page > .symbol-section { padding: 14px; gap: 16px; grid-template-columns: minmax(120px,.42fr) minmax(0,1.8fr); }
+    body.nbjb-compact .movement-page .symbol-visual { padding: 12px; background: transparent; border: 0; }
+    body.nbjb-compact .movement-page .symbol-visual::before { width: min(100%,128px); }
+    body.nbjb-compact .movement-page .symbol-visual::after { display: none; }
+    body.nbjb-compact .movement-page > .story { padding: 0; }
+    body.nbjb-compact .movement-page .story-panel { gap: 6px; padding: 16px; }
+    body.nbjb-compact .movement-page .value-grid,
+    body.nbjb-compact .movement-page .sacred-question-grid { gap: 8px; }
+    body.nbjb-compact .movement-page .value-card {
+      display: grid; grid-template-columns: auto minmax(0,1fr);
+      grid-template-rows: auto 1fr auto; align-content: start;
+      gap: 4px 8px; padding: 12px; border-radius: 10px;
+    }
+    body.nbjb-compact .movement-page .value-card > span { font-size: 1.1rem; margin: 0; align-self: center; }
+    body.nbjb-compact .movement-page .value-card h3 { font-size: 1.1rem; margin: 0; }
+    body.nbjb-compact .movement-page .value-card p,
+    body.nbjb-compact .movement-page .value-card .story-read-more { grid-column: 1 / -1; }
+    body.nbjb-compact .movement-page .value-card p { margin: 0; line-height: 1.5; }
+    body.nbjb-compact .movement-page .story-read-more { padding: 0; margin: 0; }
+    body.nbjb-compact .movement-page > .connection-panel { padding: 16px; gap: 12px; }
+    body.nbjb-compact .movement-page > .callout { padding: 16px 0; }
+    body.nbjb-compact .movement-page .hero-actions { margin-top: 8px; gap: 8px; }
+    @media (max-width: 700px) {
+      body.nbjb-compact main.movement-page { width: calc(100% - 24px); gap: 10px; padding: 10px 0 20px; }
+      body.nbjb-compact .movement-page > .symbol-section { display: block; padding: 12px; }
+      body.nbjb-compact .movement-page .symbol-visual { float: right; width: 68px; margin: 0 0 4px 10px; padding: 0; }
+      body.nbjb-compact .movement-page .symbol-visual::before { width: 68px; }
+      body.nbjb-compact .movement-page .story-panel,
+      body.nbjb-compact .movement-page > .connection-panel { padding: 12px; gap: 8px; }
+      body.nbjb-compact .movement-page .value-grid:not(.sacred-question-grid) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      body.nbjb-compact .movement-page .sacred-question-grid .value-card { padding: 10px 12px; }
+      body.nbjb-compact .movement-page .hero-actions .button { flex: 1 1 140px; }
+    }
+    @media (max-width: 350px) {
+      body.nbjb-compact .movement-page .value-grid:not(.sacred-question-grid) { grid-template-columns: minmax(0,1fr); }
+    }
   </style>
 </head>
 <body class="nbjb-compact">

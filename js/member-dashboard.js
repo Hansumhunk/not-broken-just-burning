@@ -265,7 +265,13 @@
 
   function render() {
     const state = service.load();
-    const entries = service.listEntries();
+    if (state.storageUnavailable) {
+      setHidden('[data-dashboard-first-run]', true);
+      setHidden('[data-dashboard-returning]', true);
+      setText('[data-dashboard-saved-count]', 'Unavailable');
+      return; // Persistent storage notice is rendered by member-platform.
+    }
+    const entries = state.activity?.entries || service.listEntries();
     const entitlementState = entitlements?.load?.() || { tier: 'free' };
     const isPaid = entitlements?.hasTier?.('paid', entitlementState) || false;
 

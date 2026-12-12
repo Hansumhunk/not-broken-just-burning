@@ -23,8 +23,9 @@
   }
 
   auth.ready.then(async () => {
-    await loadScript('js/member-service.js');
-    await loadScript('js/tool-member-history.js?v=20261103-save2');
+    await loadScript('js/member-service.js?v=trust-forged-20261202');
+    await window.NBJBMemberService?.prepareWrite?.();
+    await loadScript('js/tool-member-history.js?v=trust-forged-20261202');
     notice.remove();
   }).catch((error) => {
     console.error('public_tool_member_save_unavailable', error?.message || 'Account service failure');

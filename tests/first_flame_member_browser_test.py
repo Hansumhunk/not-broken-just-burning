@@ -253,12 +253,56 @@ def check_skip(browser, origin):
     finally:
         context.close()
 
+def check_commercial_front_door(browser, origin, mobile=False):
+    """Public-only candidate screenshots and real DOM/navigation; no provider traffic."""
+    context, page = setup_context(browser, origin, mobile=mobile)
+    mode = "mobile" if mobile else "desktop"
+    try:
+        response = page.goto(origin + "/flamewalker-plus.html", wait_until="domcontentloaded")
+        assert response and response.ok
+        assert page.locator("h1").is_visible()
+        assert page.locator("[data-plus-lesson]").count() == 44
+        assert page.locator("#membership-plans").evaluate(
+            "(node) => !!(node.compareDocumentPosition(document.querySelector('#curriculum')) & Node.DOCUMENT_POSITION_FOLLOWING)")
+        comparison = page.locator(".plus-comparison-table")
+        assert comparison.locator("thead th[scope=col]").count() == 3
+        assert comparison.locator("tbody th[scope=row]").count() == 5
+        assert "$14.99 per month" in comparison.inner_text()
+        assert "$149 per year" in comparison.inner_text()
+        assert page.get_by_role("link", name="Try a free lesson and practice").evaluate("(node) => node.getBoundingClientRect().top < window.innerHeight"), "primary CTA starts within initial viewport"
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2")
+        page.screenshot(path=str(OUT / f"commercial-candidate-{mode}-hero.png"))
+        comparison.scroll_into_view_if_needed()
+        comparison.screenshot(path=str(OUT / f"commercial-candidate-{mode}-comparison.png"))
+        faq = page.get_by_text("Can I request a refund?", exact=True)
+        faq.scroll_into_view_if_needed()
+        faq.click()
+        assert "14 calendar days" in faq.locator("..").inner_text()
+        assert "30 calendar days" in faq.locator("..").inner_text()
+        page.get_by_role("link", name="Try a free lesson and practice").click()
+        page.wait_for_url("**/first-seven-days.html#day-2")
+        assert page.locator("#day-2-title").is_visible()
+        page.locator("#day-2-title").scroll_into_view_if_needed()
+        page.screenshot(path=str(OUT / f"commercial-public-sample-{mode}.png"))
+        page.goto(origin + "/flamewalker-plus.html", wait_until="domcontentloaded")
+        assert "No credit card is required." in page.locator("#membership-plans").inner_text()
+        page.get_by_role("link", name="Try Before You Hit Send", exact=True).click()
+        page.wait_for_url("**/before-you-send.html")
+        assert page.locator("h1").is_visible()
+        assert "Before You Hit Send" in page.title()
+        print("PASS", mode, "commercial preview, semantic comparison, 44 lessons, refund FAQ, both free-resource routes, no-card clarity; screenshots public content only")
+    finally:
+        context.close()
+
+
 if __name__ == "__main__":
     binary = shutil.which("google-chrome") or shutil.which("google-chrome-stable") or shutil.which("chromium")
     assert binary, "Chromium/Google Chrome required"
     with local_server() as origin, sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=binary, args=["--no-sandbox"])
         try:
+            check_commercial_front_door(browser, origin, mobile=False)
+            check_commercial_front_door(browser, origin, mobile=True)
             check_guest(browser, origin)
             check_skip(browser, origin)
             check_onboarding(browser, origin, mobile=False)
